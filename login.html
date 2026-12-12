@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sign In - Brew &amp; Bliss Café</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <nav class="container">
+      <a href="index.html" class="logo">☕ Brew &amp; Bliss</a>
+      <div class="nav-links">
+        <a href="index.html">Home</a>
+        <a href="register.html">Register</a>
+      </div>
+    </nav>
+  </header>
+
+  <main class="container">
+    <section class="auth-box">
+      <h2>Sign In</h2>
+      <p>Enter your username and password to order or manage the cafe.</p>
+
+      <form id="loginForm">
+        <div>
+          <label for="username">Username</label>
+          <input
+            type="text"
+            id="username"
+            placeholder="e.g., juan_delacruz"
+            autocomplete="username"
+            required
+          >
+        </div>
+
+        <div>
+          <label for="password">Password</label>
+          <input
+            type="password"
+            id="password"
+            placeholder="Enter your password"
+            autocomplete="current-password"
+            required
+          >
+        </div>
+
+        <button type="submit">Sign In</button>
+      </form>
+
+      <p id="message" class="message"></p>
+
+      <p class="auth-switch">
+        Don't have an account yet?
+        <a href="register.html" class="auth-link">Create one here</a>
+      </p>
+    </section>
+  </main>
+
+  <script src="app.js?v=6"></script>
+</body>
+</html>
