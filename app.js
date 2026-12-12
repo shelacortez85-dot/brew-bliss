@@ -1,11 +1,11 @@
 // ==========================================
-// BREW AND BLISS CAFE - CLEAN LOCAL APP
+// BREW AND BLISS CAFE - SUPABASE APP.JS
 // ==========================================
 
 const $ = (id) => document.getElementById(id);
 
 const money = (amount) =>
-  "₱" + Number(amount).toFixed(2);
+  "₱" + Number(amount || 0).toFixed(2);
 
 const escapeHTML = (value) =>
   String(value ?? "").replace(/[&<>"']/g, (char) => ({
@@ -24,6 +24,10 @@ function isValidUsername(username) {
   return /^[a-z0-9._-]{3,20}$/.test(username);
 }
 
+function usernameToAuthEmail(username) {
+  return `${normalizeUsername(username)}@brewbliss.local`;
+}
+
 function showMessage(message, color = "brown") {
   const element = $("message");
   if (element) {
@@ -32,44 +36,19 @@ function showMessage(message, color = "brown") {
   }
 }
 
-// ==========================================
-// STORAGE HELPERS (LOCAL + SESSION FALLBACK)
-// ==========================================
-
-function readStore(key, fallback) {
-  try {
-    const raw = localStorage.getItem(key) ?? sessionStorage.getItem(key);
-    return raw ? JSON.parse(raw) : fallback;
-  } catch {
-    return fallback;
+function showProductMessage(message, color = "brown") {
+  const element = $("productMessage");
+  if (element) {
+    element.textContent = message;
+    element.style.color = color;
   }
 }
 
-function writeStore(key, value) {
-  const serialized = JSON.stringify(value);
-  try {
-    localStorage.setItem(key, serialized);
-  } catch {}
-  try {
-    sessionStorage.setItem(key, serialized);
-  } catch {}
-}
-
-function clearStore(key) {
-  try {
-    localStorage.removeItem(key);
-  } catch {}
-  try {
-    sessionStorage.removeItem(key);
-  } catch {}
-}
-
 // ==========================================
-// BUILT-IN ADMIN & DEFAULT MENU DATA
+// BUILT-IN ADMIN & DEFAULT MENU SEED
 // ==========================================
 
 const ADMIN_ACCOUNT = {
-  id: "admin-marianfatima",
   full_name: "Marian Fatima",
   username: "marianfatima",
   password: "fatima",
@@ -78,7 +57,6 @@ const ADMIN_ACCOUNT = {
 
 const DEFAULT_PRODUCTS = [
   {
-    id: "prod-1",
     name: "Iced Caramel Macchiato",
     category: "Coffee",
     description: "Espresso with cold milk, vanilla syrup, and rich caramel drizzle.",
@@ -87,7 +65,6 @@ const DEFAULT_PRODUCTS = [
     active: true
   },
   {
-    id: "prod-2",
     name: "Matcha Cream Latte",
     category: "Non-Coffee",
     description: "Premium ceremonial matcha whisked with creamy steamed or iced milk.",
@@ -96,7 +73,6 @@ const DEFAULT_PRODUCTS = [
     active: true
   },
   {
-    id: "prod-3",
     name: "Butter Croissant",
     category: "Pastries",
     description: "Flaky, golden-baked French butter croissant served warm.",
@@ -106,59 +82,33 @@ const DEFAULT_PRODUCTS = [
   }
 ];
 
-function getUsers() {
-  return readStore("brewUsers", []);
+function getSupabaseClient() {
+  return window.db || null;
 }
 
-function saveUsers(users) {
-  writeStore("brewUsers", users);
-}
-
-function getCurrentUser() {
-  return readStore("brewCurrentUser", null);
-}
-
-function setCurrentUser(user) {
-  if (user) {
-    writeStore("brewCurrentUser", user);
-  } else {
-    clearStore("brewCurrentUser");
-  }
-}
-
-function getProducts() {
-  const stored = readStore("brewProducts", null);
-  if (!stored) {
-    writeStore("brewProducts", DEFAULT_PRODUCTS);
-    return [...DEFAULT_PRODUCTS];
-  }
-  return stored;
-}
-
-function saveProducts(products) {
-  writeStore("brewProducts", products);
-}
-
-function getOrders() {
-  return readStore("brewOrders", []);
-}
-
-function saveOrders(orders) {
-  writeStore("brewOrders", orders);
-}
+// ==========================================
+// CART STORAGE (LOCAL PER SESSION/DEVICE)
+// ==========================================
 
 function getCart() {
-  return readStore("brewCart", []);
+  try {
+    return JSON.parse(localStorage.getItem("brewCart")) || [];
+  } catch {
+    return [];
+  }
 }
 
 function saveCart(cart) {
-  writeStore("brewCart", cart);
+  try {
+    localStorage.setItem("brewCart", JSON.stringify(cart));
+  } catch {}
   updateCartCount();
 }
 
 function updateCartCount() {
   const count = getCart().reduce(
-    (sum, item) => sum + Number(item.quantity), 0
+    (sum, item) => sum + Number(item.quantity || 0),
+    0
   );
 
   if ($("cartCount")) {
@@ -166,8 +116,96 @@ function updateCartCount() {
   }
 }
 
-function requireLogin(adminOnly = false) {
-  const user = getCurrentUser();
+// ==========================================
+// AUTHENTICATION & PROFILE HELPERS
+// ==========================================
+
+async function ensureProfile(authUser, fallbackMeta = {}) {
+  const sb = getSupabaseClient();
+  if (!sb || !authUser) return null;
+
+  const emailPrefix = String(authUser.email || "").split("@")[0];
+  const username = normalizeUsername(
+    fallbackMeta.username ||
+    authUser.user_metadata?.username ||
+    emailPrefix
+  );
+  const fullName =
+    fallbackMeta.full_name ||
+    authUser.user_metadata?.full_name ||
+    (username === ADMIN_ACCOUNT.username ? ADMIN_ACCOUNT.full_name : username);
+  const role =
+    username === ADMIN_ACCOUNT.username
+      ? "admin"
+      : (fallbackMeta.role || authUser.user_metadata?.role || "customer");
+
+  const { data: existingProfile, error: selectError } = await sb
+    .from("profiles")
+    .select("*")
+    .eq("id", authUser.id)
+    .maybeSingle();
+
+  if (selectError) {
+    console.error("Error reading profile:", selectError.message);
+  }
+
+  if (existingProfile) {
+    if (username === ADMIN_ACCOUNT.username && existingProfile.role !== "admin") {
+      const { data: promoted } = await sb
+        .from("profiles")
+        .update({ role: "admin", full_name: fullName, username })
+        .eq("id", authUser.id)
+        .select("*")
+        .single();
+      return promoted || { ...existingProfile, role: "admin" };
+    }
+    return existingProfile;
+  }
+
+  const { data: createdProfile, error: upsertError } = await sb
+    .from("profiles")
+    .upsert({
+      id: authUser.id,
+      full_name: fullName,
+      username,
+      role
+    }, { onConflict: "id" })
+    .select("*")
+    .single();
+
+  if (upsertError) {
+    return {
+      id: authUser.id,
+      full_name: fullName,
+      username,
+      role
+    };
+  }
+
+  return createdProfile;
+}
+
+async function getCurrentUserWithProfile() {
+  const sb = getSupabaseClient();
+  if (!sb) return null;
+
+  const { data: { session }, error } = await sb.auth.getSession();
+  if (error || !session?.user) {
+    return null;
+  }
+
+  const profile = await ensureProfile(session.user);
+  return {
+    id: session.user.id,
+    email: session.user.email,
+    full_name: profile?.full_name || session.user.user_metadata?.full_name || "Customer",
+    username: normalizeUsername(profile?.username || session.user.email.split("@")[0]),
+    role: profile?.role || "customer"
+  };
+}
+
+async function requireLogin(adminOnly = false) {
+  const user = await getCurrentUserWithProfile();
 
   if (!user) {
     window.location.replace("login.html");
@@ -193,8 +231,11 @@ function requireLogin(adminOnly = false) {
 // ==========================================
 
 document.querySelectorAll(".logoutBtn").forEach(button => {
-  button.addEventListener("click", () => {
-    setCurrentUser(null);
+  button.addEventListener("click", async () => {
+    const sb = getSupabaseClient();
+    if (sb) {
+      await sb.auth.signOut();
+    }
     window.location.replace("index.html");
   });
 });
@@ -204,8 +245,14 @@ document.querySelectorAll(".logoutBtn").forEach(button => {
 // ==========================================
 
 if ($("loginForm")) {
-  $("loginForm").addEventListener("submit", (event) => {
+  $("loginForm").addEventListener("submit", async (event) => {
     event.preventDefault();
+
+    const sb = getSupabaseClient();
+    if (!sb) {
+      showMessage("Supabase client not initialized.", "red");
+      return;
+    }
 
     const username = normalizeUsername($("username").value);
     const password = $("password").value.trim();
@@ -215,40 +262,69 @@ if ($("loginForm")) {
       return;
     }
 
-    // 1. Built-in Admin Account
-    if (
-      username === ADMIN_ACCOUNT.username &&
-      password === ADMIN_ACCOUNT.password
-    ) {
-      setCurrentUser({
-        id: ADMIN_ACCOUNT.id,
-        full_name: ADMIN_ACCOUNT.full_name,
-        username: ADMIN_ACCOUNT.username,
-        role: "admin"
+    const button = event.submitter;
+    if (button) button.disabled = true;
+    showMessage("Signing in...", "brown");
+
+    try {
+      const authEmail = usernameToAuthEmail(username);
+      let { data, error } = await sb.auth.signInWithPassword({
+        email: authEmail,
+        password
       });
-      window.location.assign("admin.html");
-      return;
+
+      // Auto-provision built-in admin account on first sign-in if not yet created in Auth
+      if (
+        error &&
+        username === ADMIN_ACCOUNT.username &&
+        password === ADMIN_ACCOUNT.password
+      ) {
+        const signUpRes = await sb.auth.signUp({
+          email: authEmail,
+          password,
+          options: {
+            data: {
+              full_name: ADMIN_ACCOUNT.full_name,
+              username: ADMIN_ACCOUNT.username,
+              role: "admin"
+            }
+          }
+        });
+
+        if (!signUpRes.error && signUpRes.data?.user) {
+          const retryLogin = await sb.auth.signInWithPassword({
+            email: authEmail,
+            password
+          });
+          data = retryLogin.data;
+          error = retryLogin.error;
+        }
+      }
+
+      if (error || !data?.user) {
+        showMessage(
+          "Account not found or wrong password. Click 'Create one here' to register first.",
+          "red"
+        );
+        return;
+      }
+
+      const profile = await ensureProfile(data.user, {
+        username,
+        full_name: username === ADMIN_ACCOUNT.username ? ADMIN_ACCOUNT.full_name : undefined,
+        role: username === ADMIN_ACCOUNT.username ? "admin" : "customer"
+      });
+
+      if (profile?.role === "admin" || username === ADMIN_ACCOUNT.username) {
+        window.location.assign("admin.html");
+      } else {
+        window.location.assign("menu.html");
+      }
+    } catch (err) {
+      showMessage(err.message || "Error signing in.", "red");
+    } finally {
+      if (button) button.disabled = false;
     }
-
-    // 2. Registered Customer Account
-    const users = getUsers();
-    const matchedUser = users.find(
-      u => u.username === username && u.password === password
-    );
-
-    if (!matchedUser) {
-      showMessage("Account not found or wrong password. Click 'Create one here' to register first.", "red");
-      return;
-    }
-
-    setCurrentUser({
-      id: matchedUser.id,
-      full_name: matchedUser.full_name,
-      username: matchedUser.username,
-      role: "customer"
-    });
-
-    window.location.assign("menu.html");
   });
 }
 
@@ -257,8 +333,14 @@ if ($("loginForm")) {
 // ==========================================
 
 if ($("registerForm")) {
-  $("registerForm").addEventListener("submit", (event) => {
+  $("registerForm").addEventListener("submit", async (event) => {
     event.preventDefault();
+
+    const sb = getSupabaseClient();
+    if (!sb) {
+      showMessage("Supabase client not initialized.", "red");
+      return;
+    }
 
     const fullName = $("fullName").value.trim();
     const username = normalizeUsername($("username").value);
@@ -287,28 +369,58 @@ if ($("registerForm")) {
       return;
     }
 
-    const users = getUsers();
-    if (users.some(u => u.username === username)) {
-      showMessage("That username is already taken. Please choose another.", "red");
-      return;
+    const button = event.submitter;
+    if (button) button.disabled = true;
+    showMessage("Creating account...", "brown");
+
+    try {
+      const { data: existingUser } = await sb
+        .from("profiles")
+        .select("id")
+        .eq("username", username)
+        .maybeSingle();
+
+      if (existingUser) {
+        showMessage("That username is already taken. Please choose another.", "red");
+        return;
+      }
+
+      const { data, error } = await sb.auth.signUp({
+        email: usernameToAuthEmail(username),
+        password,
+        options: {
+          data: {
+            full_name: fullName,
+            username,
+            role: "customer"
+          }
+        }
+      });
+
+      if (error) {
+        showMessage(error.message || "Registration failed.", "red");
+        return;
+      }
+
+      if (data?.user) {
+        await ensureProfile(data.user, {
+          full_name: fullName,
+          username,
+          role: "customer"
+        });
+      }
+
+      showMessage("Registration successful! Redirecting to Sign In...", "green");
+      $("registerForm").reset();
+
+      setTimeout(() => {
+        window.location.assign("login.html");
+      }, 900);
+    } catch (err) {
+      showMessage(err.message || "Error creating account.", "red");
+    } finally {
+      if (button) button.disabled = false;
     }
-
-    users.push({
-      id: "user-" + Date.now(),
-      full_name: fullName,
-      username,
-      password,
-      role: "customer"
-    });
-
-    saveUsers(users);
-
-    showMessage("Registration successful! Redirecting to Sign In...", "green");
-    $("registerForm").reset();
-
-    setTimeout(() => {
-      window.location.assign("login.html");
-    }, 900);
   });
 }
 
@@ -316,16 +428,25 @@ if ($("registerForm")) {
 // LOAD MENU PRODUCTS
 // ==========================================
 
-function loadProducts() {
+async function loadProducts() {
   const container = $("productList");
   if (!container) return;
 
-  const user = requireLogin(false);
-  if (!user) return;
+  const sb = getSupabaseClient();
+  if (!sb) return;
 
-  const products = getProducts().filter(p => p.active);
+  let { data: products, error } = await sb
+    .from("products")
+    .select("*")
+    .eq("active", true)
+    .order("created_at", { ascending: false });
 
-  if (!products.length) {
+  if (error) {
+    container.textContent = "Could not load menu products.";
+    return;
+  }
+
+  if (!products || !products.length) {
     container.textContent = "No products available.";
     return;
   }
@@ -342,7 +463,7 @@ function loadProducts() {
         <h3>${escapeHTML(product.name)}</h3>
         <p>${escapeHTML(product.description)}</p>
         <div class="price">${money(product.price)}</div>
-        <button data-add="${escapeHTML(product.id)}">
+        <button type="button" data-add="${escapeHTML(product.id)}">
           Add to Cart
         </button>
       </div>
@@ -352,13 +473,13 @@ function loadProducts() {
   container.querySelectorAll("[data-add]").forEach(button => {
     button.addEventListener("click", () => {
       const product = products.find(
-        item => item.id === button.dataset.add
+        item => String(item.id) === String(button.dataset.add)
       );
 
       if (!product) return;
 
       const cart = getCart();
-      const existing = cart.find(item => item.id === product.id);
+      const existing = cart.find(item => String(item.id) === String(product.id));
 
       if (existing) {
         existing.quantity += 1;
@@ -383,34 +504,56 @@ function loadProducts() {
 // CUSTOMER ORDER TRACKING (MY ORDERS)
 // ==========================================
 
-let previousOrderStatusMap = new Map();
+const previousCustomerOrderStatus = new Map();
 
-function loadCustomerOrders(announceUpdate = false) {
+async function loadCustomerOrders(userOverride = null, announceUpdate = false) {
   const container = $("customerOrdersList");
   if (!container) return;
 
-  const user = getCurrentUser();
-  if (!user || user.role !== "customer") return;
+  const sb = getSupabaseClient();
+  const user = userOverride || await getCurrentUserWithProfile();
+  if (!sb || !user) return;
 
-  const allOrders = getOrders();
-  const myOrders = allOrders.filter(
-    order => normalizeUsername(order.customer_username) === normalizeUsername(user.username)
-  );
+  const { data: orders, error } = await sb
+    .from("orders")
+    .select(`
+      id,
+      customer_name,
+      customer_username,
+      user_id,
+      total,
+      status,
+      created_at,
+      order_items (
+        product_name,
+        quantity,
+        price,
+        subtotal
+      )
+    `)
+    .eq("user_id", user.id)
+    .order("created_at", { ascending: false });
 
+  if (error) {
+    container.innerHTML = "<p>Could not load your orders yet.</p>";
+    return;
+  }
+
+  const myOrders = orders || [];
   const notice = $("orderStatusNotice");
-  const updatedOrders = [];
+  const updatedList = [];
 
   myOrders.forEach(order => {
-    const prevStatus = previousOrderStatusMap.get(order.id);
-    if (prevStatus && prevStatus !== order.status) {
-      updatedOrders.push({ id: order.id, status: order.status });
+    const prev = previousCustomerOrderStatus.get(order.id);
+    if (prev && prev !== order.status) {
+      updatedList.push({ id: order.id, status: order.status });
     }
-    previousOrderStatusMap.set(order.id, order.status);
+    previousCustomerOrderStatus.set(order.id, order.status);
   });
 
-  if (announceUpdate && updatedOrders.length && notice) {
-    const latest = updatedOrders[0];
-    notice.textContent = `🔔 Order #${latest.id} status updated to "${latest.status}"!`;
+  if (announceUpdate && updatedList.length && notice) {
+    const latest = updatedList[0];
+    notice.textContent = `🔔 Order #${String(latest.id).slice(0, 8)} status updated to "${latest.status}"!`;
     notice.style.color = "green";
   }
 
@@ -419,32 +562,41 @@ function loadCustomerOrders(announceUpdate = false) {
     return;
   }
 
-  container.innerHTML = myOrders.map(order => `
-    <article class="order-card">
-      <h3>Order #${escapeHTML(order.id)}</h3>
+  container.innerHTML = myOrders.map(order => {
+    const items = order.order_items || [];
+    const shortId = String(order.id).slice(0, 8).toUpperCase();
+    return `
+      <article class="order-card">
+        <h3>Order #${escapeHTML(shortId)}</h3>
 
-      <p><strong>Date:</strong>
-        ${new Date(order.created_at).toLocaleString()}
-      </p>
+        <p><strong>Date:</strong>
+          ${new Date(order.created_at).toLocaleString()}
+        </p>
 
-      <p><strong>Items:</strong></p>
-      <ul>
-        ${(order.items || []).map(item => `
-          <li>
-            ${escapeHTML(item.product_name)}
-            × ${item.quantity}
-            — ${money(item.subtotal)}
-          </li>
-        `).join("")}
-      </ul>
+        <p><strong>Items:</strong></p>
+        <ul>
+          ${items.map(item => {
+            const qty = Number(item.quantity || 1);
+            const unitPrice = Number(item.price || 0);
+            const subtotal = item.subtotal != null ? Number(item.subtotal) : qty * unitPrice;
+            return `
+              <li>
+                ${escapeHTML(item.product_name)}
+                × ${qty}
+                — ${money(subtotal)}
+              </li>
+            `;
+          }).join("")}
+        </ul>
 
-      <p class="price">Total: ${money(order.total)}</p>
+        <p class="price">Total: ${money(order.total)}</p>
 
-      <p>Status: <span class="status">
-        ${escapeHTML(order.status)}
-      </span></p>
-    </article>
-  `).join("");
+        <p>Status: <span class="status">
+          ${escapeHTML(order.status)}
+        </span></p>
+      </article>
+    `;
+  }).join("");
 }
 
 // ==========================================
@@ -459,7 +611,7 @@ function renderCart() {
 
   if (!cart.length) {
     container.innerHTML = "<p>Your cart is empty.</p>";
-    $("cartTotal").textContent = "";
+    if ($("cartTotal")) $("cartTotal").textContent = "";
     return;
   }
 
@@ -482,7 +634,7 @@ function renderCart() {
 
         <strong>${money(item.price * item.quantity)}</strong>
 
-        <button data-remove="${escapeHTML(item.id)}">
+        <button type="button" data-remove="${escapeHTML(item.id)}">
           Remove
         </button>
       </div>
@@ -490,10 +642,13 @@ function renderCart() {
   `).join("");
 
   const total = cart.reduce(
-    (sum, item) => sum + item.price * item.quantity, 0
+    (sum, item) => sum + Number(item.price) * Number(item.quantity),
+    0
   );
 
-  $("cartTotal").textContent = "Total: " + money(total);
+  if ($("cartTotal")) {
+    $("cartTotal").textContent = "Total: " + money(total);
+  }
 
   container.querySelectorAll("[data-quantity]").forEach(input => {
     input.addEventListener("change", () => {
@@ -505,9 +660,7 @@ function renderCart() {
       }
 
       const cart = getCart();
-      const item = cart.find(
-        x => x.id === input.dataset.quantity
-      );
+      const item = cart.find(x => String(x.id) === String(input.dataset.quantity));
 
       if (item) item.quantity = value;
 
@@ -519,7 +672,7 @@ function renderCart() {
   container.querySelectorAll("[data-remove]").forEach(button => {
     button.addEventListener("click", () => {
       const updated = getCart().filter(
-        item => item.id !== button.dataset.remove
+        item => String(item.id) !== String(button.dataset.remove)
       );
 
       saveCart(updated);
@@ -529,58 +682,61 @@ function renderCart() {
 }
 
 // ==========================================
-// CHECKOUT / PLACE ORDER
+// CHECKOUT / PLACE ORDER (SUPABASE RPC)
 // ==========================================
 
-function checkout(event) {
+async function checkout(event) {
   event.preventDefault();
 
-  const cart = getCart();
+  const sb = getSupabaseClient();
+  if (!sb) return;
 
+  const cart = getCart();
   if (!cart.length) {
     showMessage("Your cart is empty.", "red");
     return;
   }
 
-  const user = getCurrentUser();
-  if (!user) {
-    window.location.replace("login.html");
-    return;
-  }
+  const user = await requireLogin(false);
+  if (!user) return;
 
   const customerName = $("customerName").value.trim() || user.full_name;
-  const orderItems = cart.map(item => ({
+  const itemsPayload = cart.map(item => ({
+    product_id: item.id,
     product_name: item.name,
     quantity: Number(item.quantity),
-    price: Number(item.price),
-    subtotal: Number(item.price) * Number(item.quantity)
+    price: Number(item.price)
   }));
 
-  const total = orderItems.reduce((sum, item) => sum + item.subtotal, 0);
-  const orderId = "ORD-" + Date.now().toString().slice(-6);
+  const button = event.submitter;
+  if (button) button.disabled = true;
+  showMessage("Placing your order...", "brown");
 
-  const orders = getOrders();
-  orders.unshift({
-    id: orderId,
-    customer_name: customerName,
-    customer_username: user.username,
-    created_at: new Date().toISOString(),
-    items: orderItems,
-    total,
-    status: "Pending"
-  });
+  try {
+    const { data: orderId, error } = await sb.rpc("place_order", {
+      p_customer_name: customerName,
+      p_items: itemsPayload
+    });
 
-  saveOrders(orders);
-  saveCart([]);
+    if (error) {
+      showMessage(error.message || "Failed to place order.", "red");
+      return;
+    }
 
-  showMessage(
-    "Order placed successfully! Order ID: " + orderId,
-    "green"
-  );
+    saveCart([]);
+    showMessage(
+      "Order placed successfully! Order ID: " + String(orderId || "").slice(0, 8).toUpperCase(),
+      "green"
+    );
 
-  $("checkoutForm").reset();
-  $("customerName").value = user.full_name || "";
-  renderCart();
+    $("checkoutForm").reset();
+    $("customerName").value = user.full_name || "";
+    renderCart();
+  } catch (err) {
+    showMessage(err.message || "Error during checkout.", "red");
+  } finally {
+    if (button) button.disabled = false;
+  }
 }
 
 if ($("checkoutForm")) {
@@ -591,114 +747,146 @@ if ($("checkoutForm")) {
 // ADMIN DASHBOARD - ORDERS
 // ==========================================
 
-function loadAdminOrders() {
+async function loadAdminOrders() {
   const container = $("ordersList");
   if (!container) return;
 
-  const orders = getOrders();
+  const sb = getSupabaseClient();
+  if (!sb) return;
 
-  if ($("totalOrders")) $("totalOrders").textContent = orders.length;
+  const { data: orders, error } = await sb
+    .from("orders")
+    .select(`
+      id,
+      customer_name,
+      customer_username,
+      total,
+      status,
+      created_at,
+      order_items (
+        product_name,
+        quantity,
+        price,
+        subtotal
+      )
+    `)
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    container.innerHTML = "<p>Could not load orders.</p>";
+    return;
+  }
+
+  const orderList = orders || [];
+
+  if ($("totalOrders")) $("totalOrders").textContent = orderList.length;
 
   if ($("pendingOrders")) {
-    $("pendingOrders").textContent = orders.filter(
+    $("pendingOrders").textContent = orderList.filter(
       order => order.status === "Pending"
     ).length;
   }
 
-  const sales = orders
+  const sales = orderList
     .filter(order => order.status !== "Rejected")
-    .reduce((sum, order) => sum + Number(order.total), 0);
+    .reduce((sum, order) => sum + Number(order.total || 0), 0);
 
   if ($("totalSales")) $("totalSales").textContent = money(sales);
 
-  if (!orders.length) {
+  if (!orderList.length) {
     container.innerHTML = "<p>No orders received yet.</p>";
     return;
   }
 
-  container.innerHTML = orders.map(order => `
-    <article class="order-card">
-      <h3>Order #${escapeHTML(order.id)}</h3>
+  container.innerHTML = orderList.map(order => {
+    const items = order.order_items || [];
+    const shortId = String(order.id).slice(0, 8).toUpperCase();
+    return `
+      <article class="order-card">
+        <h3>Order #${escapeHTML(shortId)}</h3>
 
-      <p><strong>Customer:</strong>
-        ${escapeHTML(order.customer_name)}
-      </p>
+        <p><strong>Customer:</strong>
+          ${escapeHTML(order.customer_name)}
+        </p>
 
-      <p><strong>Username:</strong>
-        ${escapeHTML(order.customer_username || "customer")}
-      </p>
+        <p><strong>Username:</strong>
+          ${escapeHTML(order.customer_username || "customer")}
+        </p>
 
-      <p><strong>Date:</strong>
-        ${new Date(order.created_at).toLocaleString()}
-      </p>
+        <p><strong>Date:</strong>
+          ${new Date(order.created_at).toLocaleString()}
+        </p>
 
-      <p><strong>Items:</strong></p>
+        <p><strong>Items:</strong></p>
 
-      <ul>
-        ${(order.items || []).map(item => `
-          <li>
-            ${escapeHTML(item.product_name)}
-            × ${item.quantity}
-            — ${money(item.subtotal)}
-          </li>
-        `).join("")}
-      </ul>
+        <ul>
+          ${items.map(item => {
+            const qty = Number(item.quantity || 1);
+            const unitPrice = Number(item.price || 0);
+            const subtotal = item.subtotal != null ? Number(item.subtotal) : qty * unitPrice;
+            return `
+              <li>
+                ${escapeHTML(item.product_name)}
+                × ${qty}
+                — ${money(subtotal)}
+              </li>
+            `;
+          }).join("")}
+        </ul>
 
-      <p class="price">Total: ${money(order.total)}</p>
+        <p class="price">Total: ${money(order.total)}</p>
 
-      <p>Status: <span class="status">
-        ${escapeHTML(order.status)}
-      </span></p>
+        <p>Status: <span class="status">
+          ${escapeHTML(order.status)}
+        </span></p>
 
-      <label>Update Order Status</label>
-      <select data-status="${escapeHTML(order.id)}">
-        ${["Pending", "Confirmed", "Preparing", "Ready", "Completed", "Rejected"]
-          .map(status => `
-            <option value="${status}"
-              ${order.status === status ? "selected" : ""}>
-              ${status}
-            </option>
-          `).join("")}
-      </select>
+        <label>Update Order Status</label>
+        <select data-status="${escapeHTML(order.id)}">
+          ${["Pending", "Confirmed", "Preparing", "Ready", "Completed", "Rejected"]
+            .map(status => `
+              <option value="${status}"
+                ${order.status === status ? "selected" : ""}>
+                ${status}
+              </option>
+            `).join("")}
+        </select>
 
-      <button data-update="${escapeHTML(order.id)}">
-        Update Status
-      </button>
-    </article>
-  `).join("");
+        <button type="button" data-update="${escapeHTML(order.id)}">
+          Update Status
+        </button>
+      </article>
+    `;
+  }).join("");
 
   container.querySelectorAll("[data-update]").forEach(button => {
-    button.addEventListener("click", () => {
+    button.addEventListener("click", async () => {
       const id = button.dataset.update;
       const select = container.querySelector(
         `[data-status="${CSS.escape(id)}"]`
       );
+      if (!select) return;
 
-      const orders = getOrders();
-      const target = orders.find(o => o.id === id);
-      if (target && select) {
-        target.status = select.value;
-        saveOrders(orders);
-        alert("Order status updated!");
-        loadAdminOrders();
+      const { error: updateError } = await sb
+        .from("orders")
+        .update({ status: select.value })
+        .eq("id", id);
+
+      if (updateError) {
+        alert("Failed to update order status: " + updateError.message);
+        return;
       }
+
+      alert("Order status updated!");
+      loadAdminOrders();
     });
   });
 }
 
 // ==========================================
-// ADMIN PRODUCT MANAGEMENT & PHOTO UPLOAD
+// ADMIN PRODUCT MANAGEMENT & STORAGE UPLOAD
 // ==========================================
 
-function showProductMessage(message, color = "brown") {
-  const element = $("productMessage");
-  if (element) {
-    element.textContent = message;
-    element.style.color = color;
-  }
-}
-
-function fileToResizedDataURL(file, maxWidth = 600) {
+function compressImageToBlob(file, maxWidth = 800) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = (e) => {
@@ -710,7 +898,14 @@ function fileToResizedDataURL(file, maxWidth = 600) {
         canvas.height = img.height * scale;
         const ctx = canvas.getContext("2d");
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL("image/jpeg", 0.8));
+        canvas.toBlob(
+          (blob) => {
+            if (blob) resolve(blob);
+            else reject(new Error("Could not convert image."));
+          },
+          "image/jpeg",
+          0.82
+        );
       };
       img.onerror = () => reject(new Error("Could not process image."));
       img.src = e.target.result;
@@ -720,18 +915,54 @@ function fileToResizedDataURL(file, maxWidth = 600) {
   });
 }
 
-function loadAdminProducts() {
+async function uploadProductImage(file) {
+  const sb = getSupabaseClient();
+  const blob = await compressImageToBlob(file);
+  const filePath = `products/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+
+  const { error: uploadError } = await sb.storage
+    .from("product-images")
+    .upload(filePath, blob, {
+      contentType: "image/jpeg",
+      upsert: false
+    });
+
+  if (uploadError) {
+    throw new Error("Image upload failed: " + uploadError.message);
+  }
+
+  const { data } = sb.storage
+    .from("product-images")
+    .getPublicUrl(filePath);
+
+  return data?.publicUrl || "";
+}
+
+async function loadAdminProducts() {
   const container = $("adminProductsList");
   if (!container) return;
 
-  const products = getProducts();
+  const sb = getSupabaseClient();
+  if (!sb) return;
 
-  if (!products.length) {
+  const { data: products, error } = await sb
+    .from("products")
+    .select("*")
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    container.innerHTML = "<p>Could not load menu products.</p>";
+    return;
+  }
+
+  const list = products || [];
+
+  if (!list.length) {
     container.innerHTML = "<p>No products in the menu yet.</p>";
     return;
   }
 
-  container.innerHTML = products.map(product => `
+  container.innerHTML = list.map(product => `
     <article class="admin-product-card">
       ${product.image_url ? `
         <img
@@ -755,7 +986,7 @@ function loadAdminProducts() {
         <div class="price">${money(product.price)}</div>
 
         <div class="admin-product-actions">
-          <button type="button" data-toggle-id="${escapeHTML(product.id)}">
+          <button type="button" data-toggle-id="${escapeHTML(product.id)}" data-active="${product.active}">
             ${product.active ? "Hide" : "Show"}
           </button>
 
@@ -768,25 +999,39 @@ function loadAdminProducts() {
   `).join("");
 
   container.querySelectorAll("[data-toggle-id]").forEach(button => {
-    button.addEventListener("click", () => {
+    button.addEventListener("click", async () => {
       const id = button.dataset.toggleId;
-      const products = getProducts();
-      const target = products.find(p => p.id === id);
-      if (target) {
-        target.active = !target.active;
-        saveProducts(products);
-        loadAdminProducts();
+      const nextActive = button.dataset.active !== "true";
+
+      const { error: toggleError } = await sb
+        .from("products")
+        .update({ active: nextActive })
+        .eq("id", id);
+
+      if (toggleError) {
+        showProductMessage("Failed to update product: " + toggleError.message, "red");
+        return;
       }
+
+      loadAdminProducts();
     });
   });
 
   container.querySelectorAll("[data-delete-id]").forEach(button => {
-    button.addEventListener("click", () => {
+    button.addEventListener("click", async () => {
       if (!confirm("Are you sure you want to delete this product?")) return;
 
       const id = button.dataset.deleteId;
-      const updated = getProducts().filter(p => p.id !== id);
-      saveProducts(updated);
+      const { error: deleteError } = await sb
+        .from("products")
+        .delete()
+        .eq("id", id);
+
+      if (deleteError) {
+        showProductMessage("Failed to delete product: " + deleteError.message, "red");
+        return;
+      }
+
       showProductMessage("Product deleted.", "green");
       loadAdminProducts();
     });
@@ -813,6 +1058,9 @@ if ($("addProductForm")) {
   $("addProductForm").addEventListener("submit", async (event) => {
     event.preventDefault();
 
+    const sb = getSupabaseClient();
+    if (!sb) return;
+
     const name = $("productName").value.trim();
     const category = $("productCategory").value;
     const price = Number($("productPrice").value);
@@ -831,26 +1079,30 @@ if ($("addProductForm")) {
     }
 
     const button = event.submitter;
-    button.disabled = true;
+    if (button) button.disabled = true;
+    showProductMessage("Saving product...", "brown");
 
     try {
       let imageUrl = "";
       if (file) {
-        imageUrl = await fileToResizedDataURL(file);
+        imageUrl = await uploadProductImage(file);
       }
 
-      const products = getProducts();
-      products.unshift({
-        id: "prod-" + Date.now(),
-        name,
-        category,
-        description,
-        price,
-        image_url: imageUrl,
-        active: true
-      });
+      const { error: insertError } = await sb
+        .from("products")
+        .insert({
+          name,
+          category,
+          description,
+          price,
+          image_url: imageUrl,
+          active: true
+        });
 
-      saveProducts(products);
+      if (insertError) {
+        showProductMessage("Could not add product: " + insertError.message, "red");
+        return;
+      }
 
       $("addProductForm").reset();
       if ($("imagePreview")) {
@@ -860,53 +1112,86 @@ if ($("addProductForm")) {
 
       showProductMessage("Product added to the menu!", "green");
       loadAdminProducts();
-    } catch (error) {
-      showProductMessage(error.message, "red");
+    } catch (err) {
+      showProductMessage(err.message || "Error saving product.", "red");
     } finally {
-      button.disabled = false;
+      if (button) button.disabled = false;
     }
   });
 }
 
 // ==========================================
-// INITIALIZE EACH PAGE
+// REALTIME SUBSCRIPTIONS & PAGE INIT
 // ==========================================
 
-function initializePage() {
+function setupRealtime(user) {
+  const sb = getSupabaseClient();
+  if (!sb || typeof sb.channel !== "function") return;
+
+  if ($("ordersList")) {
+    sb.channel("admin-orders-sync")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "orders" },
+        () => loadAdminOrders()
+      )
+      .subscribe();
+  }
+
+  if ($("productList")) {
+    sb.channel("customer-menu-and-orders")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "products" },
+        () => loadProducts()
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "orders",
+          filter: user?.id ? `user_id=eq.${user.id}` : undefined
+        },
+        () => loadCustomerOrders(user, true)
+      )
+      .subscribe();
+  }
+}
+
+async function initializePage() {
   updateCartCount();
 
   if ($("productList")) {
-    loadProducts();
-    loadCustomerOrders(false);
+    const user = await requireLogin(false);
+    if (user) {
+      await loadProducts();
+      await loadCustomerOrders(user, false);
+      setupRealtime(user);
+    }
   }
 
   if ($("cartItems")) {
-    const user = requireLogin(false);
+    const user = await requireLogin(false);
     if (user) {
-      $("customerName").value = user.full_name || "";
+      if ($("customerName")) {
+        $("customerName").value = user.full_name || "";
+      }
       renderCart();
     }
   }
 
   if ($("ordersList")) {
-    const user = requireLogin(true);
+    const user = await requireLogin(true);
     if (user) {
       if ($("adminName")) {
         $("adminName").textContent = user.full_name || "Marian Fatima";
       }
-      loadAdminOrders();
-      loadAdminProducts();
+      await loadAdminOrders();
+      await loadAdminProducts();
+      setupRealtime(user);
     }
   }
 }
-
-window.addEventListener("storage", (event) => {
-  updateCartCount();
-  if ($("ordersList")) loadAdminOrders();
-  if ($("productList")) {
-    loadProducts();
-    loadCustomerOrders(event.key === "brewOrders");
-  }
-});
 
 initializePage();
