@@ -45,7 +45,7 @@ function showProductMessage(message, color = "brown") {
 }
 
 // ==========================================
-// BUILT-IN ADMIN & DEFAULT MENU SEED
+// BUILT-IN ADMIN ACCOUNT
 // ==========================================
 
 const ADMIN_ACCOUNT = {
@@ -54,33 +54,6 @@ const ADMIN_ACCOUNT = {
   password: "fatima",
   role: "admin"
 };
-
-const DEFAULT_PRODUCTS = [
-  {
-    name: "Iced Caramel Macchiato",
-    category: "Coffee",
-    description: "Espresso with cold milk, vanilla syrup, and rich caramel drizzle.",
-    price: 145,
-    image_url: "https://images.unsplash.com/photo-1461023058943-07fcbe16d735?w=600&q=80",
-    active: true
-  },
-  {
-    name: "Matcha Cream Latte",
-    category: "Non-Coffee",
-    description: "Premium ceremonial matcha whisked with creamy steamed or iced milk.",
-    price: 150,
-    image_url: "https://images.unsplash.com/photo-1515823064-d6e0c04616a7?w=600&q=80",
-    active: true
-  },
-  {
-    name: "Butter Croissant",
-    category: "Pastries",
-    description: "Flaky, golden-baked French butter croissant served warm.",
-    price: 95,
-    image_url: "https://images.unsplash.com/photo-1555507036-ab1f4038808a?w=600&q=80",
-    active: true
-  }
-];
 
 function getSupabaseClient() {
   return window.db || null;
@@ -273,7 +246,7 @@ if ($("loginForm")) {
         password
       });
 
-      // Auto-provision built-in admin account on first sign-in if not yet created in Auth
+      // Auto-provision built-in admin account on first sign-in if not yet in Auth
       if (
         error &&
         username === ADMIN_ACCOUNT.username &&
@@ -374,17 +347,6 @@ if ($("registerForm")) {
     showMessage("Creating account...", "brown");
 
     try {
-      const { data: existingUser } = await sb
-        .from("profiles")
-        .select("id")
-        .eq("username", username)
-        .maybeSingle();
-
-      if (existingUser) {
-        showMessage("That username is already taken. Please choose another.", "red");
-        return;
-      }
-
       const { data, error } = await sb.auth.signUp({
         email: usernameToAuthEmail(username),
         password,
@@ -402,7 +364,12 @@ if ($("registerForm")) {
         return;
       }
 
-      if (data?.user) {
+      if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        showMessage("That username is already registered. Please sign in instead.", "red");
+        return;
+      }
+
+      if (data?.user && data?.session) {
         await ensureProfile(data.user, {
           full_name: fullName,
           username,
@@ -435,7 +402,7 @@ async function loadProducts() {
   const sb = getSupabaseClient();
   if (!sb) return;
 
-  let { data: products, error } = await sb
+  const { data: products, error } = await sb
     .from("products")
     .select("*")
     .eq("active", true)
@@ -553,7 +520,7 @@ async function loadCustomerOrders(userOverride = null, announceUpdate = false) {
 
   if (announceUpdate && updatedList.length && notice) {
     const latest = updatedList[0];
-    notice.textContent = `🔔 Order #${String(latest.id).slice(0, 8)} status updated to "${latest.status}"!`;
+    notice.textContent = `🔔 Order #${String(latest.id).slice(0, 8).toUpperCase()} status updated to "${latest.status}"!`;
     notice.style.color = "green";
   }
 
