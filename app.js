@@ -1,7 +1,3 @@
-// ==========================================
-// BREW AND BLISS CAFE - SUPABASE APP.JS
-// ==========================================
-
 const $ = (id) => document.getElementById(id);
 
 const money = (amount) =>
@@ -101,10 +97,6 @@ async function silentlyCleanupExpiredOrders() {
   } catch {}
 }
 
-// ==========================================
-// BUILT-IN ADMIN ACCOUNT
-// ==========================================
-
 const ADMIN_ACCOUNT = {
   full_name: "Shela Mae C. Arbol",
   username: "marianfatima",
@@ -115,10 +107,6 @@ const ADMIN_ACCOUNT = {
 function getSupabaseClient() {
   return window.db || null;
 }
-
-// ==========================================
-// ABOUT US MODAL FOR LOGGED-IN USERS
-// ==========================================
 
 function openAboutModalForLoggedInUser() {
   let backdrop = document.getElementById("loggedInAboutModal");
@@ -228,10 +216,6 @@ function bindAboutLinksForLoggedInPages() {
   });
 }
 
-// ==========================================
-// CART STORAGE (LOCAL PER SESSION/DEVICE)
-// ==========================================
-
 function getCart() {
   try {
     return JSON.parse(localStorage.getItem("brewCart")) || [];
@@ -257,10 +241,6 @@ function updateCartCount() {
     $("cartCount").textContent = count;
   }
 }
-
-// ==========================================
-// AUTHENTICATION & PROFILE HELPERS
-// ==========================================
 
 function extractRegisteredUsername(authUser, fallbackUsername = "", profileUsername = "") {
   const candidates = [
@@ -423,15 +403,7 @@ function bindLogoutButtons(scope = document) {
   });
 }
 
-// ==========================================
-// LOGOUT
-// ==========================================
-
 bindLogoutButtons();
-
-// ==========================================
-// UNIFIED SIGN IN (ADMIN & CUSTOMERS)
-// ==========================================
 
 if ($("loginForm")) {
   $("loginForm").addEventListener("submit", async (event) => {
@@ -515,10 +487,6 @@ if ($("loginForm")) {
     }
   });
 }
-
-// ==========================================
-// CUSTOMER REGISTER (NEW USERS ONLY)
-// ==========================================
 
 if ($("registerForm")) {
   $("registerForm").addEventListener("submit", async (event) => {
@@ -606,10 +574,6 @@ if ($("registerForm")) {
     }
   });
 }
-
-// ==========================================
-// LOAD MENU PRODUCTS (SMART PRIORITY SORTING)
-// ==========================================
 
 function getProductSortPriority(product) {
   const stock = Number(product.stock ?? 0);
@@ -765,10 +729,6 @@ async function loadProducts() {
   updateCartCount();
 }
 
-// ==========================================
-// CUSTOMER ORDER TRACKING (MY ORDERS)
-// ==========================================
-
 const previousCustomerOrderStatus = new Map();
 
 async function loadCustomerOrders(userOverride = null, announceUpdate = false) {
@@ -876,10 +836,6 @@ async function loadCustomerOrders(userOverride = null, announceUpdate = false) {
   }).join("");
 }
 
-// ==========================================
-// SHOPPING CART
-// ==========================================
-
 function renderCart() {
   const container = $("cartItems");
   if (!container) return;
@@ -970,10 +926,6 @@ function renderCart() {
   });
 }
 
-// ==========================================
-// CHECKOUT / PLACE ORDER (SUPABASE RPC)
-// ==========================================
-
 async function checkout(event) {
   event.preventDefault();
 
@@ -1046,10 +998,6 @@ async function checkout(event) {
 if ($("checkoutForm")) {
   $("checkoutForm").addEventListener("submit", checkout);
 }
-
-// ==========================================
-// ADMIN SALES LEDGER (30-DAY TOTAL & DAILY MONITOR)
-// ==========================================
 
 let cachedSalesRecords = [];
 
@@ -1210,10 +1158,6 @@ if ($("resetSalesDateBtn")) {
     renderDailySalesMonitor();
   });
 }
-
-// ==========================================
-// ADMIN DASHBOARD - ORDERS (12-HOUR WINDOW)
-// ==========================================
 
 async function loadAdminOrders() {
   const container = $("ordersList");
@@ -1728,10 +1672,6 @@ if ($("addProductForm")) {
     }
   });
 }
-
-// ==========================================
-// REALTIME SUBSCRIPTIONS & PAGE INIT
-// ==========================================
 
 function setupRealtime(user) {
   const sb = getSupabaseClient();
