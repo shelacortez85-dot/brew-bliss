@@ -246,7 +246,6 @@ if ($("loginForm")) {
         password
       });
 
-      // Auto-provision built-in admin account on first sign-in if not yet in Auth
       if (
         error &&
         username === ADMIN_ACCOUNT.username &&
