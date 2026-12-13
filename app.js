@@ -256,19 +256,23 @@ async function requireLogin(adminOnly = false) {
   return user;
 }
 
+function bindLogoutButtons(scope = document) {
+  scope.querySelectorAll(".logoutBtn").forEach(button => {
+    button.addEventListener("click", async () => {
+      const sb = getSupabaseClient();
+      if (sb) {
+        await sb.auth.signOut();
+      }
+      window.location.replace("index.html");
+    });
+  });
+}
+
 // ==========================================
 // LOGOUT
 // ==========================================
 
-document.querySelectorAll(".logoutBtn").forEach(button => {
-  button.addEventListener("click", async () => {
-    const sb = getSupabaseClient();
-    if (sb) {
-      await sb.auth.signOut();
-    }
-    window.location.replace("index.html");
-  });
-});
+bindLogoutButtons();
 
 // ==========================================
 // UNIFIED SIGN IN (ADMIN & CUSTOMERS)
@@ -885,7 +889,6 @@ function renderDailySalesMonitor() {
     rec => isWithinThirtyDays(rec.created_at) && rec.status !== "Rejected"
   );
 
-  // 30-day total sales (resets automatically once records exceed 30 days)
   const thirtyDayTotal = validRecords.reduce(
     (sum, rec) => sum + Number(rec.amount || 0),
     0
@@ -894,7 +897,6 @@ function renderDailySalesMonitor() {
     $("totalSales").textContent = money(thirtyDayTotal);
   }
 
-  // Today's sales KPI card
   const todayRecords = validRecords.filter(
     rec => getLocalDateKey(rec.created_at || rec.sale_date) === todayKey
   );
@@ -906,7 +908,6 @@ function renderDailySalesMonitor() {
     $("todaySales").textContent = money(todayTotal);
   }
 
-  // Selected date summary in Daily Sales Monitor
   const selectedRecords = validRecords.filter(
     rec => getLocalDateKey(rec.created_at || rec.sale_date) === selectedDateKey
   );
@@ -928,7 +929,6 @@ function renderDailySalesMonitor() {
     $("selectedDayOrders").textContent = String(selectedRecords.length);
   }
 
-  // Group sales by day for quick daily monitoring
   const dailyMap = new Map();
   validRecords.forEach(rec => {
     const key = getLocalDateKey(rec.created_at || rec.sale_date);
@@ -999,7 +999,6 @@ async function loadSalesStatsAndDailyMonitor() {
     return;
   }
 
-  // Fallback if sales_records table has not been created yet
   const { data: fallbackOrders } = await sb
     .from("orders")
     .select("id, customer_name, total, status, created_at")
@@ -1570,10 +1569,12 @@ async function initializePage() {
       const isAdmin = user.role === "admin";
       $("homeNavLinks").innerHTML = isAdmin
         ? `
+          <a href="about.html">About Us</a>
           <a href="admin.html">Admin Dashboard</a>
           <button type="button" class="logoutBtn">Logout</button>
         `
         : `
+          <a href="about.html">About Us</a>
           <a href="menu.html">Menu</a>
           <a href="cart.html">Cart (<span id="cartCount">0</span>)</a>
           <button type="button" class="logoutBtn">Logout</button>
@@ -1585,14 +1586,37 @@ async function initializePage() {
           : `<a href="menu.html" class="btn-primary">Order Now</a>`;
       }
 
-      $("homeNavLinks").querySelectorAll(".logoutBtn").forEach(button => {
-        button.addEventListener("click", async () => {
-          const sb = getSupabaseClient();
-          if (sb) await sb.auth.signOut();
-          window.location.replace("index.html");
-        });
-      });
+      bindLogoutButtons($("homeNavLinks"));
+      updateCartCount();
+    } else {
+      $("homeNavLinks").innerHTML = `
+        <a href="about.html">About Us</a>
+        <a href="login.html">Sign In</a>
+        <a href="register.html">Register</a>
+      `;
+    }
+  }
 
+  if ($("aboutNavLinks")) {
+    const user = await getCurrentUserWithProfile();
+    if (user) {
+      const isAdmin = user.role === "admin";
+      $("aboutNavLinks").innerHTML = isAdmin
+        ? `
+          <a href="index.html">Home</a>
+          <a href="about.html" class="active-link">About Us</a>
+          <a href="admin.html">Admin Dashboard</a>
+          <button type="button" class="logoutBtn">Logout</button>
+        `
+        : `
+          <a href="index.html">Home</a>
+          <a href="about.html" class="active-link">About Us</a>
+          <a href="menu.html">Menu</a>
+          <a href="cart.html">Cart (<span id="cartCount">0</span>)</a>
+          <button type="button" class="logoutBtn">Logout</button>
+        `;
+
+      bindLogoutButtons($("aboutNavLinks"));
       updateCartCount();
     }
   }
