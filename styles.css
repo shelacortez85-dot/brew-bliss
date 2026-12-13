@@ -167,6 +167,11 @@ button:disabled {
   background: var(--surface-soft);
 }
 
+.btn-sm {
+  padding: 9px 14px;
+  font-size: 0.86rem;
+}
+
 .logoutBtn {
   padding: 8px 14px;
   font-size: 0.88rem;
@@ -204,6 +209,7 @@ label {
 input[type="text"],
 input[type="password"],
 input[type="number"],
+input[type="date"],
 input[type="file"],
 select,
 textarea {
@@ -544,14 +550,14 @@ textarea:focus {
 }
 
 /* ==========================================
-   ADMIN DASHBOARD & WORKSPACE
+   ADMIN DASHBOARD, DAILY SALES & WORKSPACE
    ========================================== */
 
 .admin-stats {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: 16px;
-  margin-bottom: 26px;
+  margin-bottom: 24px;
 }
 
 .stat {
@@ -565,9 +571,147 @@ textarea:focus {
 }
 
 .stat h2 {
-  font-size: 1.7rem;
+  font-size: 1.65rem;
   margin: 6px 0 0;
   color: var(--primary);
+}
+
+.stat--highlight {
+  background: linear-gradient(135deg, #fffdf9 0%, #f7ece0 100%);
+  border-color: #d7be9e;
+}
+
+.stat--highlight h2 {
+  color: var(--success);
+}
+
+.daily-sales-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 24px;
+  box-shadow: var(--shadow);
+}
+
+.daily-sales-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 18px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.daily-sales-header p {
+  margin-bottom: 0;
+  font-size: 0.92rem;
+}
+
+.daily-sales-controls {
+  min-width: 240px;
+}
+
+.daily-sales-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.daily-sales-filter-row input[type="date"] {
+  margin-bottom: 0;
+  padding: 8px 11px;
+  font-size: 0.9rem;
+}
+
+.daily-sales-filter-row .btn-sm {
+  white-space: nowrap;
+}
+
+.daily-sales-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.daily-summary-item {
+  background: #fcf8f3;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+
+.daily-summary-label {
+  display: block;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+.daily-summary-value {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1.4rem;
+  color: var(--primary-dark);
+}
+
+.daily-sales-breakdown {
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+}
+
+.daily-breakdown-title {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 10px;
+}
+
+.daily-breakdown-list {
+  display: grid;
+  gap: 8px;
+}
+
+.daily-breakdown-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: 10px;
+  background: #fffdfb;
+  border: 1px solid var(--border);
+  color: var(--text);
+  text-align: left;
+  font-weight: 500;
+}
+
+.daily-breakdown-row:hover {
+  background: var(--surface-soft);
+}
+
+.daily-breakdown-row--active {
+  background: var(--surface-soft);
+  border-color: var(--accent);
+}
+
+.daily-breakdown-date {
+  font-weight: 700;
+  color: var(--primary-dark);
+}
+
+.daily-breakdown-meta {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.daily-breakdown-amount {
+  font-weight: 700;
+  color: var(--success);
+  white-space: nowrap;
 }
 
 .admin-workspace {
@@ -834,9 +978,19 @@ footer p {
 
   .auth-box,
   .form-card,
-  .admin-form-panel {
+  .admin-form-panel,
+  .daily-sales-card {
     padding: 20px 16px;
     margin: 14px auto;
+  }
+
+  .daily-sales-controls {
+    width: 100%;
+  }
+
+  .daily-breakdown-row {
+    flex-wrap: wrap;
+    padding: 10px 12px;
   }
 
   #productList,
