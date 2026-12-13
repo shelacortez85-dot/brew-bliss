@@ -45,6 +45,30 @@ function showProductMessage(message, color = "brown") {
   }
 }
 
+function calculateFinalPrice(price, discountPercent) {
+  const base = Number(price || 0);
+  const disc = Math.min(90, Math.max(0, Number(discountPercent || 0)));
+  if (disc <= 0) return Number(base.toFixed(2));
+  return Number((base * (100 - disc) / 100).toFixed(2));
+}
+
+const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
+
+function isWithinTwelveHours(createdAt) {
+  if (!createdAt) return true;
+  const createdTime = new Date(createdAt).getTime();
+  if (Number.isNaN(createdTime)) return true;
+  return (Date.now() - createdTime) < TWELVE_HOURS_MS;
+}
+
+async function silentlyCleanupExpiredOrders() {
+  const sb = getSupabaseClient();
+  if (!sb) return;
+  try {
+    await sb.rpc("cleanup_expired_orders");
+  } catch {}
+}
+
 // ==========================================
 // BUILT-IN ADMIN ACCOUNT
 // ==========================================
@@ -393,8 +417,22 @@ if ($("registerForm")) {
 }
 
 // ==========================================
-// LOAD MENU PRODUCTS
+// LOAD MENU PRODUCTS (SMART PRIORITY SORTING)
 // ==========================================
+
+function getProductSortPriority(product) {
+  const stock = Number(product.stock ?? 0);
+  const isBestSeller = Boolean(product.is_best_seller);
+
+  // Sold out goes to the very bottom
+  if (stock <= 0) return 3;
+
+  // Best sellers and Last-1-left items go to the top
+  if (isBestSeller || stock === 1) return 1;
+
+  // Regular available products in the middle
+  return 2;
+}
 
 async function loadProducts() {
   const container = $("productList");
@@ -419,44 +457,118 @@ async function loadProducts() {
     return;
   }
 
-  container.innerHTML = products.map(product => `
-    <article class="product-card">
-      <img
-        src="${escapeHTML(product.image_url || "")}"
-        alt="${escapeHTML(product.name)}"
-        onerror="this.src='https://placehold.co/600x400?text=Cafe+Product'"
-      >
-      <div class="product-info">
-        <p>${escapeHTML(product.category)}</p>
-        <h3>${escapeHTML(product.name)}</h3>
-        <p>${escapeHTML(product.description)}</p>
-        <div class="price">${money(product.price)}</div>
-        <button type="button" data-add="${escapeHTML(product.id)}">
-          Add to Cart
-        </button>
-      </div>
-    </article>
-  `).join("");
+  const sortedProducts = [...products].sort((a, b) => {
+    const priorityDiff = getProductSortPriority(a) - getProductSortPriority(b);
+    if (priorityDiff !== 0) return priorityDiff;
+
+    // Within top priority, put Best Sellers first, then Last 1 Left
+    if (Boolean(b.is_best_seller) !== Boolean(a.is_best_seller)) {
+      return Number(Boolean(b.is_best_seller)) - Number(Boolean(a.is_best_seller));
+    }
+
+    return new Date(b.created_at || 0) - new Date(a.created_at || 0);
+  });
+
+  container.innerHTML = sortedProducts.map(product => {
+    const stock = Math.max(0, Number(product.stock ?? 0));
+    const isSoldOut = stock <= 0;
+    const isLastOne = stock === 1;
+    const isBestSeller = Boolean(product.is_best_seller);
+    const discount = Math.min(90, Math.max(0, Number(product.discount_percent || 0)));
+    const basePrice = Number(product.price || 0);
+    const finalPrice = calculateFinalPrice(basePrice, discount);
+
+    const badges = [];
+    if (!isSoldOut && isBestSeller) {
+      badges.push(`<span class="badge badge-bestseller">★ Best Seller</span>`);
+    }
+    if (!isSoldOut && isLastOne) {
+      badges.push(`<span class="badge badge-lastone">Only 1 Left!</span>`);
+    }
+    if (!isSoldOut && discount > 0) {
+      badges.push(`<span class="badge badge-discount">${discount}% OFF</span>`);
+    }
+
+    return `
+      <article class="product-card ${isSoldOut ? "product-card--soldout" : ""}">
+        <div class="product-card-media">
+          ${badges.length ? `<div class="badge-stack">${badges.join("")}</div>` : ""}
+          <img
+            src="${escapeHTML(product.image_url || "")}"
+            alt="${escapeHTML(product.name)}"
+            onerror="this.src='https://placehold.co/600x400?text=Cafe+Product'"
+          >
+        </div>
+        <div class="product-info">
+          <p class="product-category">${escapeHTML(product.category)}</p>
+          <h3>${escapeHTML(product.name)}</h3>
+          <p class="product-desc">${escapeHTML(product.description)}</p>
+
+          ${!isSoldOut ? `
+            <p class="stock-info ${isLastOne ? "stock-info--low" : ""}">
+              ${isLastOne ? "Hurry — only 1 remaining in stock" : `${stock} available in stock`}
+            </p>
+          ` : ""}
+
+          <div class="price-group">
+            ${discount > 0 ? `
+              <span class="price-discounted">${money(finalPrice)}</span>
+              <span class="price-original">${money(basePrice)}</span>
+            ` : `
+              <span class="price">${money(basePrice)}</span>
+            `}
+          </div>
+
+          ${isSoldOut ? `
+            <div class="sold-out-note">Sold Out — Fresh batch coming soon</div>
+          ` : `
+            <button type="button" data-add="${escapeHTML(product.id)}">
+              Add to Cart
+            </button>
+          `}
+        </div>
+      </article>
+    `;
+  }).join("");
 
   container.querySelectorAll("[data-add]").forEach(button => {
     button.addEventListener("click", () => {
-      const product = products.find(
+      const product = sortedProducts.find(
         item => String(item.id) === String(button.dataset.add)
       );
 
       if (!product) return;
 
+      const availableStock = Math.max(0, Number(product.stock ?? 0));
+      if (availableStock <= 0) {
+        showMessage("Sorry, this item is currently sold out.", "red");
+        return;
+      }
+
+      const discount = Math.min(90, Math.max(0, Number(product.discount_percent || 0)));
+      const effectivePrice = calculateFinalPrice(product.price, discount);
+
       const cart = getCart();
       const existing = cart.find(item => String(item.id) === String(product.id));
 
       if (existing) {
+        if (existing.quantity + 1 > availableStock) {
+          showMessage(
+            `Only ${availableStock} ${product.name} available in stock.`,
+            "red"
+          );
+          return;
+        }
         existing.quantity += 1;
+        existing.price = effectivePrice;
+        existing.maxStock = availableStock;
       } else {
         cart.push({
           id: product.id,
           name: product.name,
-          price: Number(product.price),
-          quantity: 1
+          price: effectivePrice,
+          quantity: 1,
+          maxStock: availableStock
         });
       }
 
@@ -481,6 +593,8 @@ async function loadCustomerOrders(userOverride = null, announceUpdate = false) {
   const sb = getSupabaseClient();
   const user = userOverride || await getCurrentUserWithProfile();
   if (!sb || !user) return;
+
+  await silentlyCleanupExpiredOrders();
 
   const { data: orders, error } = await sb
     .from("orders")
@@ -507,7 +621,7 @@ async function loadCustomerOrders(userOverride = null, announceUpdate = false) {
     return;
   }
 
-  const myOrders = orders || [];
+  const myOrders = (orders || []).filter(order => isWithinTwelveHours(order.created_at));
   const notice = $("orderStatusNotice");
   const updatedList = [];
 
@@ -583,31 +697,34 @@ function renderCart() {
     return;
   }
 
-  container.innerHTML = cart.map(item => `
-    <div class="cart-item">
-      <div class="cart-row">
-        <div>
-          <h3>${escapeHTML(item.name)}</h3>
-          <p>${money(item.price)} each</p>
+  container.innerHTML = cart.map(item => {
+    const maxAllowed = item.maxStock ? Math.max(1, Number(item.maxStock)) : 50;
+    return `
+      <div class="cart-item">
+        <div class="cart-row">
+          <div>
+            <h3>${escapeHTML(item.name)}</h3>
+            <p>${money(item.price)} each</p>
+          </div>
+
+          <input
+            type="number"
+            min="1"
+            max="${maxAllowed}"
+            value="${item.quantity}"
+            data-quantity="${escapeHTML(item.id)}"
+            aria-label="Quantity for ${escapeHTML(item.name)}"
+          >
+
+          <strong>${money(item.price * item.quantity)}</strong>
+
+          <button type="button" data-remove="${escapeHTML(item.id)}">
+            Remove
+          </button>
         </div>
-
-        <input
-          type="number"
-          min="1"
-          max="50"
-          value="${item.quantity}"
-          data-quantity="${escapeHTML(item.id)}"
-          aria-label="Quantity for ${escapeHTML(item.name)}"
-        >
-
-        <strong>${money(item.price * item.quantity)}</strong>
-
-        <button type="button" data-remove="${escapeHTML(item.id)}">
-          Remove
-        </button>
       </div>
-    </div>
-  `).join("");
+    `;
+  }).join("");
 
   const total = cart.reduce(
     (sum, item) => sum + Number(item.price) * Number(item.quantity),
@@ -621,14 +738,23 @@ function renderCart() {
   container.querySelectorAll("[data-quantity]").forEach(input => {
     input.addEventListener("change", () => {
       const value = Number(input.value);
+      const cart = getCart();
+      const item = cart.find(x => String(x.id) === String(input.dataset.quantity));
+      const maxAllowed = item?.maxStock ? Math.max(1, Number(item.maxStock)) : 50;
 
-      if (!Number.isInteger(value) || value < 1 || value > 50) {
+      if (!Number.isInteger(value) || value < 1) {
         input.value = 1;
         return;
       }
 
-      const cart = getCart();
-      const item = cart.find(x => String(x.id) === String(input.dataset.quantity));
+      if (value > maxAllowed) {
+        input.value = maxAllowed;
+        showMessage(`Only ${maxAllowed} available in stock for ${item.name}.`, "red");
+        if (item) item.quantity = maxAllowed;
+        saveCart(cart);
+        renderCart();
+        return;
+      }
 
       if (item) item.quantity = value;
 
@@ -722,6 +848,8 @@ async function loadAdminOrders() {
   const sb = getSupabaseClient();
   if (!sb) return;
 
+  await silentlyCleanupExpiredOrders();
+
   const { data: orders, error } = await sb
     .from("orders")
     .select(`
@@ -745,7 +873,7 @@ async function loadAdminOrders() {
     return;
   }
 
-  const orderList = orders || [];
+  const orderList = (orders || []).filter(order => isWithinTwelveHours(order.created_at));
 
   if ($("totalOrders")) $("totalOrders").textContent = orderList.length;
 
@@ -930,41 +1058,139 @@ async function loadAdminProducts() {
     return;
   }
 
-  container.innerHTML = list.map(product => `
-    <article class="admin-product-card">
-      ${product.image_url ? `
-        <img
-          class="admin-product-thumb"
-          src="${escapeHTML(product.image_url)}"
-          alt="${escapeHTML(product.name)}"
-        >
-      ` : `
-        <div class="admin-product-thumb admin-product-thumb--empty">No Photo</div>
-      `}
-      <div class="admin-product-body">
-        <div class="admin-product-meta">
-          <span class="category-badge">${escapeHTML(product.category)}</span>
-          <span class="stock-pill ${product.active ? "stock-pill--available" : "stock-pill--hidden"}">
-            ${product.active ? "Available" : "Hidden"}
-          </span>
+  container.innerHTML = list.map(product => {
+    const stock = Math.max(0, Number(product.stock ?? 0));
+    const discount = Math.min(90, Math.max(0, Number(product.discount_percent || 0)));
+    const isBestSeller = Boolean(product.is_best_seller);
+    const basePrice = Number(product.price || 0);
+    const finalPrice = calculateFinalPrice(basePrice, discount);
+
+    let statusPillClass = "stock-pill--available";
+    let statusPillText = `In Stock (${stock})`;
+
+    if (!product.active) {
+      statusPillClass = "stock-pill--hidden";
+      statusPillText = "Hidden";
+    } else if (stock <= 0) {
+      statusPillClass = "stock-pill--soldout";
+      statusPillText = "Sold Out (0)";
+    } else if (stock === 1) {
+      statusPillClass = "stock-pill--low";
+      statusPillText = "Last 1 Left";
+    }
+
+    return `
+      <article class="admin-product-card">
+        ${product.image_url ? `
+          <img
+            class="admin-product-thumb"
+            src="${escapeHTML(product.image_url)}"
+            alt="${escapeHTML(product.name)}"
+          >
+        ` : `
+          <div class="admin-product-thumb admin-product-thumb--empty">No Photo</div>
+        `}
+        <div class="admin-product-body">
+          <div class="admin-product-meta">
+            <span class="category-badge">${escapeHTML(product.category)}</span>
+            <span class="stock-pill ${statusPillClass}">
+              ${statusPillText}
+            </span>
+          </div>
+
+          <h4 class="admin-product-title">
+            ${escapeHTML(product.name)} ${isBestSeller ? "★" : ""}
+          </h4>
+          <p class="admin-product-desc">${escapeHTML(product.description)}</p>
+          <div class="price">
+            ${discount > 0 ? `${money(finalPrice)} (${discount}% off ${money(basePrice)})` : money(basePrice)}
+          </div>
+
+          <div class="admin-edit-box">
+            <div class="admin-edit-grid">
+              <div class="admin-edit-field">
+                <label>Stock Qty</label>
+                <input
+                  type="number"
+                  min="0"
+                  value="${stock}"
+                  data-edit-stock="${escapeHTML(product.id)}"
+                >
+              </div>
+              <div class="admin-edit-field">
+                <label>Discount (%)</label>
+                <input
+                  type="number"
+                  min="0"
+                  max="90"
+                  value="${discount}"
+                  data-edit-discount="${escapeHTML(product.id)}"
+                >
+              </div>
+            </div>
+
+            <label class="checkbox-label">
+              <input
+                type="checkbox"
+                ${isBestSeller ? "checked" : ""}
+                data-edit-bestseller="${escapeHTML(product.id)}"
+              >
+              <span>Best Seller ★</span>
+            </label>
+
+            <button type="button" class="btn-save-edit" data-save-edit="${escapeHTML(product.id)}">
+              Save Changes
+            </button>
+          </div>
+
+          <div class="admin-product-actions">
+            <button type="button" data-toggle-id="${escapeHTML(product.id)}" data-active="${product.active}">
+              ${product.active ? "Hide" : "Show"}
+            </button>
+
+            <button type="button" class="btn-danger" data-delete-id="${escapeHTML(product.id)}">
+              Delete
+            </button>
+          </div>
         </div>
+      </article>
+    `;
+  }).join("");
 
-        <h4 class="admin-product-title">${escapeHTML(product.name)}</h4>
-        <p class="admin-product-desc">${escapeHTML(product.description)}</p>
-        <div class="price">${money(product.price)}</div>
+  container.querySelectorAll("[data-save-edit]").forEach(button => {
+    button.addEventListener("click", async () => {
+      const id = button.dataset.saveEdit;
+      const escapedId = CSS.escape(id);
+      const stockInput = container.querySelector(`[data-edit-stock="${escapedId}"]`);
+      const discountInput = container.querySelector(`[data-edit-discount="${escapedId}"]`);
+      const bestSellerInput = container.querySelector(`[data-edit-bestseller="${escapedId}"]`);
 
-        <div class="admin-product-actions">
-          <button type="button" data-toggle-id="${escapeHTML(product.id)}" data-active="${product.active}">
-            ${product.active ? "Hide" : "Show"}
-          </button>
+      const nextStock = Math.max(0, Math.floor(Number(stockInput?.value ?? 0)));
+      const nextDiscount = Math.min(90, Math.max(0, Math.floor(Number(discountInput?.value ?? 0))));
+      const nextBestSeller = Boolean(bestSellerInput?.checked);
 
-          <button type="button" class="btn-danger" data-delete-id="${escapeHTML(product.id)}">
-            Delete
-          </button>
-        </div>
-      </div>
-    </article>
-  `).join("");
+      button.disabled = true;
+
+      const { error: updateError } = await sb
+        .from("products")
+        .update({
+          stock: nextStock,
+          discount_percent: nextDiscount,
+          is_best_seller: nextBestSeller
+        })
+        .eq("id", id);
+
+      button.disabled = false;
+
+      if (updateError) {
+        showProductMessage("Failed to save product changes: " + updateError.message, "red");
+        return;
+      }
+
+      showProductMessage("Product details updated!", "green");
+      loadAdminProducts();
+    });
+  });
 
   container.querySelectorAll("[data-toggle-id]").forEach(button => {
     button.addEventListener("click", async () => {
@@ -1036,6 +1262,9 @@ if ($("addProductForm")) {
     const name = $("productName").value.trim();
     const category = $("productCategory").value;
     const price = Number($("productPrice").value);
+    const stock = Math.max(0, Math.floor(Number($("productStock")?.value ?? 10)));
+    const discountPercent = Math.min(90, Math.max(0, Math.floor(Number($("productDiscount")?.value ?? 0))));
+    const isBestSeller = Boolean($("productBestSeller")?.checked);
     const description = $("productDescription").value.trim();
     const fileInput = $("productImageFile");
     const file = fileInput ? fileInput.files[0] : null;
@@ -1067,6 +1296,9 @@ if ($("addProductForm")) {
           category,
           description,
           price,
+          stock,
+          discount_percent: discountPercent,
+          is_best_seller: isBestSeller,
           image_url: imageUrl,
           active: true
         });
@@ -1077,6 +1309,8 @@ if ($("addProductForm")) {
       }
 
       $("addProductForm").reset();
+      if ($("productStock")) $("productStock").value = 10;
+      if ($("productDiscount")) $("productDiscount").value = 0;
       if ($("imagePreview")) {
         $("imagePreview").removeAttribute("src");
         $("imagePreview").style.display = "none";
