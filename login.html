@@ -18,47 +18,37 @@
   </header>
 
   <main class="container">
-    <section class="auth-box">
+    <div class="auth-box">
       <h2>Sign In</h2>
       <p>Enter your username and password to order or manage the cafe.</p>
 
       <form id="loginForm">
         <div>
           <label for="username">Username</label>
-          <input
-            type="text"
-            id="username"
-            placeholder="e.g., haruki27"
-            autocomplete="username"
-            required
-          >
+          <input type="text" id="username" placeholder="e.g., Juan Dela Cruz" required>
         </div>
 
         <div>
           <label for="password">Password</label>
-          <input
-            type="password"
-            id="password"
-            placeholder="Enter your password"
-            autocomplete="current-password"
-            required
-          >
+          <input type="password" id="password" placeholder="Enter your password" required>
         </div>
 
         <button type="submit">Sign In</button>
       </form>
 
       <p id="message" class="message"></p>
-
       <p class="auth-switch">
-        Don't have an account yet?
-        <a href="register.html" class="auth-link">Create one here</a>
+        Don't have an account yet? <a href="register.html" class="auth-link">Create one here</a>
       </p>
-    </section>
+    </div>
   </main>
+
+  <footer>
+    <p>&copy; 2026 Brew and Bliss Café. All Rights Reserved.</p>
+  </footer>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase.js?v=2"></script>
-  <script src="app.js?v=6"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>
