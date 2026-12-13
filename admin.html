@@ -27,11 +27,48 @@
         Pending Orders
         <h2 id="pendingOrders">0</h2>
       </div>
+      <div class="stat stat--highlight">
+        Today's Sales
+        <h2 id="todaySales">₱0.00</h2>
+      </div>
       <div class="stat">
-        Total Sales
+        Total Sales (30 Days)
         <h2 id="totalSales">₱0.00</h2>
       </div>
     </div>
+
+    <section class="daily-sales-card" id="dailySalesSection">
+      <div class="daily-sales-header">
+        <div>
+          <h2>Daily Sales Monitor 📊</h2>
+          <p>Monitor your daily café revenue separately from your 30-day total sales.</p>
+        </div>
+        <div class="daily-sales-controls">
+          <label for="salesDateFilter">Select Date</label>
+          <div class="daily-sales-filter-row">
+            <input type="date" id="salesDateFilter">
+            <button type="button" class="btn-secondary btn-sm" id="resetSalesDateBtn">Today</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="daily-sales-summary">
+        <div class="daily-summary-item">
+          <span class="daily-summary-label" id="selectedDateLabel">Today's Halin</span>
+          <strong class="daily-summary-value" id="selectedDaySales">₱0.00</strong>
+        </div>
+        <div class="daily-summary-item">
+          <span class="daily-summary-label">Valid Orders on Date</span>
+          <strong class="daily-summary-value" id="selectedDayOrders">0</strong>
+        </div>
+      </div>
+
+      <div id="dailySalesBreakdown" class="daily-sales-breakdown">
+        Loading daily sales...
+      </div>
+    </section>
+
+    <hr>
 
     <section class="admin-workspace">
       <aside class="admin-sidebar">
@@ -112,6 +149,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase.js?v=2"></script>
-  <script src="app.js?v=9"></script>
+  <script src="app.js?v=10"></script>
 </body>
 </html>
