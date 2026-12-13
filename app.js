@@ -117,6 +117,118 @@ function getSupabaseClient() {
 }
 
 // ==========================================
+// ABOUT US MODAL FOR LOGGED-IN USERS
+// ==========================================
+
+function openAboutModalForLoggedInUser() {
+  let backdrop = document.getElementById("loggedInAboutModal");
+  if (!backdrop) {
+    backdrop = document.createElement("div");
+    backdrop.id = "loggedInAboutModal";
+    backdrop.style.cssText = `
+      position: fixed;
+      inset: 0;
+      background: rgba(44, 29, 19, 0.58);
+      z-index: 999;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      overflow-y: auto;
+    `;
+
+    backdrop.innerHTML = `
+      <div style="
+        background: #ffffff;
+        border: 1px solid #e5d8ca;
+        border-radius: 18px;
+        max-width: 720px;
+        width: 100%;
+        max-height: 88vh;
+        overflow-y: auto;
+        padding: 26px 24px;
+        box-shadow: 0 18px 40px rgba(44, 29, 19, 0.24);
+        position: relative;
+      ">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px;">
+          <span style="font-size: 0.78rem; font-weight: 700; letter-spacing: 0.1em; color: #b87a4b; text-transform: uppercase;">
+            About Brew &amp; Bliss Café
+          </span>
+          <button type="button" id="closeLoggedInAboutModal" style="padding: 7px 14px; font-size: 0.86rem; border-radius: 8px;">
+            Close
+          </button>
+        </div>
+
+        <h2 style="margin-bottom: 10px;">Crafted With Warmth, Brewed for Connection</h2>
+        <p style="margin-bottom: 18px;">
+          Brew &amp; Bliss Café started with a simple dream: to serve rich, comforting coffee
+          and freshly baked treats in a welcoming space where everyday moments feel special.
+          From busy mornings to relaxed afternoon breaks, every cup and pastry is made with care.
+        </p>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 18px;">
+          <div style="background: #faf6f1; border: 1px solid #e5d8ca; border-radius: 12px; padding: 16px;">
+            <h3 style="font-size: 1.05rem; margin-bottom: 6px;">Our Story</h3>
+            <p style="font-size: 0.9rem; margin-bottom: 0;">
+              Every drink on our menu reflects our love for quality ingredients and honest craft,
+              paired with smooth milk and house favorites.
+            </p>
+          </div>
+          <div style="background: #faf6f1; border: 1px solid #e5d8ca; border-radius: 12px; padding: 16px;">
+            <h3 style="font-size: 1.05rem; margin-bottom: 6px;">Our Promise</h3>
+            <p style="font-size: 0.9rem; margin-bottom: 0;">
+              Consistent taste, clean preparation, and a smooth ordering experience from
+              selection to pickup or delivery.
+            </p>
+          </div>
+        </div>
+
+        <div style="display: flex; align-items: center; gap: 16px; background: #fffaf4; border: 1px solid #e5d8ca; border-radius: 14px; padding: 16px; flex-wrap: wrap;">
+          <img
+            src="Shela%20Mae%20C.%20Arbol.jpeg"
+            alt="Shela Mae C. Arbol"
+            style="width: 78px; height: 78px; object-fit: cover; object-position: center top; border-radius: 12px; border: 2px solid #a67b5b;"
+            onerror="this.src='https://placehold.co/200x200?text=Shela+Mae+C.+Arbol'"
+          >
+          <div>
+            <p style="font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; color: #b87a4b; text-transform: uppercase; margin-bottom: 2px;">
+              Developed By
+            </p>
+            <h3 style="font-size: 1.15rem; margin-bottom: 2px;">Shela Mae C. Arbol</h3>
+            <p style="font-size: 0.88rem; margin-bottom: 0;">Café Owner &amp; System Developer</p>
+          </div>
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(backdrop);
+
+    backdrop.addEventListener("click", (e) => {
+      if (e.target === backdrop || e.target.id === "closeLoggedInAboutModal") {
+        backdrop.style.display = "none";
+      }
+    });
+  }
+
+  backdrop.style.display = "flex";
+}
+
+function bindAboutLinksForLoggedInPages() {
+  if ($("homeNavLinks") || $("ordersList")) return;
+
+  document.querySelectorAll('header .nav-links a[href*="about"], header .nav-links a[href="index.html"]').forEach((link) => {
+    const label = (link.textContent || "").trim().toLowerCase();
+    if (label === "about us" || link.getAttribute("href")?.includes("about")) {
+      link.setAttribute("href", "#about-modal");
+      link.addEventListener("click", (e) => {
+        e.preventDefault();
+        openAboutModalForLoggedInUser();
+      });
+    }
+  });
+}
+
+// ==========================================
 // CART STORAGE (LOCAL PER SESSION/DEVICE)
 // ==========================================
 
@@ -1663,6 +1775,7 @@ function setupRealtime(user) {
 
 async function initializePage() {
   updateCartCount();
+  bindAboutLinksForLoggedInPages();
 
   if ($("homeNavLinks")) {
     const user = await getCurrentUserWithProfile();
