@@ -53,12 +53,44 @@ function calculateFinalPrice(price, discountPercent) {
 }
 
 const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
+const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 
 function isWithinTwelveHours(createdAt) {
   if (!createdAt) return true;
   const createdTime = new Date(createdAt).getTime();
   if (Number.isNaN(createdTime)) return true;
   return (Date.now() - createdTime) < TWELVE_HOURS_MS;
+}
+
+function isWithinThirtyDays(createdAt) {
+  if (!createdAt) return true;
+  const createdTime = new Date(createdAt).getTime();
+  if (Number.isNaN(createdTime)) return true;
+  return (Date.now() - createdTime) < THIRTY_DAYS_MS;
+}
+
+function getLocalDateKey(dateInput = new Date()) {
+  if (typeof dateInput === "string" && /^\d{4}-\d{2}-\d{2}$/.test(dateInput.trim())) {
+    return dateInput.trim();
+  }
+  const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  if (Number.isNaN(d.getTime())) return "";
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function formatDisplayDate(dateKey) {
+  if (!dateKey) return "";
+  const [y, m, d] = dateKey.split("-").map(Number);
+  if (!y || !m || !d) return dateKey;
+  const dt = new Date(y, m - 1, d);
+  return dt.toLocaleDateString("en-PH", {
+    year: "numeric",
+    month: "short",
+    day: "numeric"
+  });
 }
 
 async function silentlyCleanupExpiredOrders() {
@@ -424,13 +456,8 @@ function getProductSortPriority(product) {
   const stock = Number(product.stock ?? 0);
   const isBestSeller = Boolean(product.is_best_seller);
 
-  // Sold out goes to the very bottom
   if (stock <= 0) return 3;
-
-  // Best sellers and Last-1-left items go to the top
   if (isBestSeller || stock === 1) return 1;
-
-  // Regular available products in the middle
   return 2;
 }
 
@@ -461,7 +488,6 @@ async function loadProducts() {
     const priorityDiff = getProductSortPriority(a) - getProductSortPriority(b);
     if (priorityDiff !== 0) return priorityDiff;
 
-    // Within top priority, put Best Sellers first, then Last 1 Left
     if (Boolean(b.is_best_seller) !== Boolean(a.is_best_seller)) {
       return Number(Boolean(b.is_best_seller)) - Number(Boolean(a.is_best_seller));
     }
@@ -838,7 +864,176 @@ if ($("checkoutForm")) {
 }
 
 // ==========================================
-// ADMIN DASHBOARD - ORDERS
+// ADMIN SALES LEDGER (30-DAY TOTAL & DAILY MONITOR)
+// ==========================================
+
+let cachedSalesRecords = [];
+
+function renderDailySalesMonitor() {
+  const dateFilter = $("salesDateFilter");
+  const breakdownEl = $("dailySalesBreakdown");
+  if (!dateFilter || !breakdownEl) return;
+
+  const todayKey = getLocalDateKey(new Date());
+  if (!dateFilter.value) {
+    dateFilter.value = todayKey;
+  }
+  dateFilter.max = todayKey;
+
+  const selectedDateKey = dateFilter.value || todayKey;
+  const validRecords = cachedSalesRecords.filter(
+    rec => isWithinThirtyDays(rec.created_at) && rec.status !== "Rejected"
+  );
+
+  // 30-day total sales (resets automatically once records exceed 30 days)
+  const thirtyDayTotal = validRecords.reduce(
+    (sum, rec) => sum + Number(rec.amount || 0),
+    0
+  );
+  if ($("totalSales")) {
+    $("totalSales").textContent = money(thirtyDayTotal);
+  }
+
+  // Today's sales KPI card
+  const todayRecords = validRecords.filter(
+    rec => getLocalDateKey(rec.created_at || rec.sale_date) === todayKey
+  );
+  const todayTotal = todayRecords.reduce(
+    (sum, rec) => sum + Number(rec.amount || 0),
+    0
+  );
+  if ($("todaySales")) {
+    $("todaySales").textContent = money(todayTotal);
+  }
+
+  // Selected date summary in Daily Sales Monitor
+  const selectedRecords = validRecords.filter(
+    rec => getLocalDateKey(rec.created_at || rec.sale_date) === selectedDateKey
+  );
+  const selectedTotal = selectedRecords.reduce(
+    (sum, rec) => sum + Number(rec.amount || 0),
+    0
+  );
+
+  if ($("selectedDateLabel")) {
+    $("selectedDateLabel").textContent =
+      selectedDateKey === todayKey
+        ? "Today's Halin"
+        : `Halin on ${formatDisplayDate(selectedDateKey)}`;
+  }
+  if ($("selectedDaySales")) {
+    $("selectedDaySales").textContent = money(selectedTotal);
+  }
+  if ($("selectedDayOrders")) {
+    $("selectedDayOrders").textContent = String(selectedRecords.length);
+  }
+
+  // Group sales by day for quick daily monitoring
+  const dailyMap = new Map();
+  validRecords.forEach(rec => {
+    const key = getLocalDateKey(rec.created_at || rec.sale_date);
+    if (!key) return;
+    const entry = dailyMap.get(key) || { dateKey: key, total: 0, count: 0 };
+    entry.total += Number(rec.amount || 0);
+    entry.count += 1;
+    dailyMap.set(key, entry);
+  });
+
+  if (!dailyMap.has(todayKey)) {
+    dailyMap.set(todayKey, { dateKey: todayKey, total: 0, count: 0 });
+  }
+
+  const dailyList = Array.from(dailyMap.values()).sort((a, b) =>
+    b.dateKey.localeCompare(a.dateKey)
+  );
+
+  breakdownEl.innerHTML = `
+    <p class="daily-breakdown-title">Daily Sales History (Click a date to inspect)</p>
+    <div class="daily-breakdown-list">
+      ${dailyList.slice(0, 14).map(day => {
+        const isSelected = day.dateKey === selectedDateKey;
+        const label = day.dateKey === todayKey
+          ? `Today (${formatDisplayDate(day.dateKey)})`
+          : formatDisplayDate(day.dateKey);
+        return `
+          <button
+            type="button"
+            class="daily-breakdown-row ${isSelected ? "daily-breakdown-row--active" : ""}"
+            data-pick-date="${escapeHTML(day.dateKey)}"
+          >
+            <div>
+              <span class="daily-breakdown-date">${escapeHTML(label)}</span>
+              <span class="daily-breakdown-meta"> • ${day.count} ${day.count === 1 ? "order" : "orders"}</span>
+            </div>
+            <span class="daily-breakdown-amount">${money(day.total)}</span>
+          </button>
+        `;
+      }).join("")}
+    </div>
+  `;
+
+  breakdownEl.querySelectorAll("[data-pick-date]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      if ($("salesDateFilter")) {
+        $("salesDateFilter").value = btn.dataset.pickDate;
+      }
+      renderDailySalesMonitor();
+    });
+  });
+}
+
+async function loadSalesStatsAndDailyMonitor() {
+  const sb = getSupabaseClient();
+  if (!sb) return;
+
+  await silentlyCleanupExpiredOrders();
+
+  const { data, error } = await sb
+    .from("sales_records")
+    .select("id, order_id, customer_name, amount, status, sale_date, created_at")
+    .order("created_at", { ascending: false });
+
+  if (!error && Array.isArray(data)) {
+    cachedSalesRecords = data;
+    renderDailySalesMonitor();
+    return;
+  }
+
+  // Fallback if sales_records table has not been created yet
+  const { data: fallbackOrders } = await sb
+    .from("orders")
+    .select("id, customer_name, total, status, created_at")
+    .order("created_at", { ascending: false });
+
+  cachedSalesRecords = (fallbackOrders || []).map(order => ({
+    id: order.id,
+    order_id: order.id,
+    customer_name: order.customer_name,
+    amount: order.total,
+    status: order.status,
+    sale_date: getLocalDateKey(order.created_at),
+    created_at: order.created_at
+  }));
+  renderDailySalesMonitor();
+}
+
+if ($("salesDateFilter")) {
+  $("salesDateFilter").addEventListener("change", () => {
+    renderDailySalesMonitor();
+  });
+}
+
+if ($("resetSalesDateBtn")) {
+  $("resetSalesDateBtn").addEventListener("click", () => {
+    if ($("salesDateFilter")) {
+      $("salesDateFilter").value = getLocalDateKey(new Date());
+    }
+    renderDailySalesMonitor();
+  });
+}
+
+// ==========================================
+// ADMIN DASHBOARD - ORDERS (12-HOUR WINDOW)
 // ==========================================
 
 async function loadAdminOrders() {
@@ -883,11 +1078,7 @@ async function loadAdminOrders() {
     ).length;
   }
 
-  const sales = orderList
-    .filter(order => order.status !== "Rejected")
-    .reduce((sum, order) => sum + Number(order.total || 0), 0);
-
-  if ($("totalSales")) $("totalSales").textContent = money(sales);
+  await loadSalesStatsAndDailyMonitor();
 
   if (!orderList.length) {
     container.innerHTML = "<p>No orders received yet.</p>";
@@ -973,7 +1164,7 @@ async function loadAdminOrders() {
       }
 
       alert("Order status updated!");
-      loadAdminOrders();
+      await loadAdminOrders();
     });
   });
 }
@@ -1340,6 +1531,11 @@ function setupRealtime(user) {
         "postgres_changes",
         { event: "*", schema: "public", table: "orders" },
         () => loadAdminOrders()
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "sales_records" },
+        () => loadSalesStatsAndDailyMonitor()
       )
       .subscribe();
   }
