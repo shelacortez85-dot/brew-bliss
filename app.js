@@ -1140,7 +1140,6 @@ async function loadAdminOrders() {
 
   const orderList = (orders || []).filter(order => isWithinTwelveHours(order.created_at));
 
-  // Lookup registered usernames from profiles as a safeguard
   const userIds = [...new Set(orderList.map(o => o.user_id).filter(Boolean))];
   const profileUsernameMap = new Map();
   if (userIds.length) {
@@ -1665,77 +1664,14 @@ function setupRealtime(user) {
 async function initializePage() {
   updateCartCount();
 
-  // Ensure logged-in users still see About Us on all header nav-links
-  const navContainers = document.querySelectorAll("header .nav-links");
-  if (navContainers.length && !$("homeNavLinks")) {
-    const user = await getCurrentUserWithProfile();
-    if (user && !$("aboutNavLinks")) {
-      navContainers.forEach(nav => {
-        if (!nav.querySelector('a[href="about.html"]')) {
-          const aboutLink = document.createElement("a");
-          aboutLink.href = "about.html";
-          aboutLink.textContent = "About Us";
-          nav.prepend(aboutLink);
-        }
-      });
-    }
-  }
-
+  // If on main homepage (index.html) and already logged in:
+  // redirect user to menu.html, and admin to admin.html
   if ($("homeNavLinks")) {
     const user = await getCurrentUserWithProfile();
     if (user) {
-      const isAdmin = user.role === "admin";
-      $("homeNavLinks").innerHTML = isAdmin
-        ? `
-          <a href="about.html">About Us</a>
-          <a href="admin.html">Admin Dashboard</a>
-          <button type="button" class="logoutBtn">Logout</button>
-        `
-        : `
-          <a href="about.html">About Us</a>
-          <a href="menu.html">Menu</a>
-          <a href="cart.html">Cart (<span id="cartCount">0</span>)</a>
-          <button type="button" class="logoutBtn">Logout</button>
-        `;
-
-      if ($("homeHeroActions")) {
-        $("homeHeroActions").innerHTML = isAdmin
-          ? `<a href="admin.html" class="btn-primary">Go to Admin Dashboard</a>`
-          : `<a href="menu.html" class="btn-primary">Order Now</a>`;
-      }
-
-      bindLogoutButtons($("homeNavLinks"));
-      updateCartCount();
-    } else {
-      $("homeNavLinks").innerHTML = `
-        <a href="about.html">About Us</a>
-        <a href="login.html">Sign In</a>
-        <a href="register.html">Register</a>
-      `;
-    }
-  }
-
-  if ($("aboutNavLinks")) {
-    const user = await getCurrentUserWithProfile();
-    if (user) {
-      const isAdmin = user.role === "admin";
-      $("aboutNavLinks").innerHTML = isAdmin
-        ? `
-          <a href="index.html">Home</a>
-          <a href="about.html" class="active-link">About Us</a>
-          <a href="admin.html">Admin Dashboard</a>
-          <button type="button" class="logoutBtn">Logout</button>
-        `
-        : `
-          <a href="index.html">Home</a>
-          <a href="about.html" class="active-link">About Us</a>
-          <a href="menu.html">Menu</a>
-          <a href="cart.html">Cart (<span id="cartCount">0</span>)</a>
-          <button type="button" class="logoutBtn">Logout</button>
-        `;
-
-      bindLogoutButtons($("aboutNavLinks"));
-      updateCartCount();
+      const targetPage = user.role === "admin" ? "admin.html" : "menu.html";
+      window.location.replace(targetPage);
+      return;
     }
   }
 
