@@ -150,16 +150,33 @@ function updateCartCount() {
 // AUTHENTICATION & PROFILE HELPERS
 // ==========================================
 
+function extractRegisteredUsername(authUser, fallbackUsername = "", profileUsername = "") {
+  const candidates = [
+    profileUsername,
+    fallbackUsername,
+    authUser?.user_metadata?.username
+  ];
+
+  for (const raw of candidates) {
+    const cleaned = normalizeUsername(raw);
+    if (cleaned && cleaned !== "customer") {
+      return cleaned;
+    }
+  }
+
+  const emailPrefix = normalizeUsername(String(authUser?.email || "").split("@")[0]);
+  if (emailPrefix && emailPrefix !== "customer") {
+    return emailPrefix;
+  }
+
+  return normalizeUsername(profileUsername || fallbackUsername || emailPrefix || "customer");
+}
+
 async function ensureProfile(authUser, fallbackMeta = {}) {
   const sb = getSupabaseClient();
   if (!sb || !authUser) return null;
 
-  const emailPrefix = String(authUser.email || "").split("@")[0];
-  const username = normalizeUsername(
-    fallbackMeta.username ||
-    authUser.user_metadata?.username ||
-    emailPrefix
-  );
+  const username = extractRegisteredUsername(authUser, fallbackMeta.username, "");
   const fullName =
     fallbackMeta.full_name ||
     authUser.user_metadata?.full_name ||
@@ -180,14 +197,34 @@ async function ensureProfile(authUser, fallbackMeta = {}) {
   }
 
   if (existingProfile) {
-    if (username === ADMIN_ACCOUNT.username && existingProfile.role !== "admin") {
-      const { data: promoted } = await sb
+    const resolvedUsername = extractRegisteredUsername(
+      authUser,
+      fallbackMeta.username,
+      existingProfile.username
+    );
+    const needsRolePromotion =
+      username === ADMIN_ACCOUNT.username && existingProfile.role !== "admin";
+    const needsUsernameSync =
+      resolvedUsername &&
+      resolvedUsername !== "customer" &&
+      existingProfile.username !== resolvedUsername;
+
+    if (needsRolePromotion || needsUsernameSync) {
+      const { data: updatedProfile } = await sb
         .from("profiles")
-        .update({ role: "admin", full_name: fullName, username })
+        .update({
+          role: needsRolePromotion ? "admin" : existingProfile.role,
+          full_name: fullName || existingProfile.full_name,
+          username: resolvedUsername
+        })
         .eq("id", authUser.id)
         .select("*")
         .single();
-      return promoted || { ...existingProfile, role: "admin" };
+      return updatedProfile || {
+        ...existingProfile,
+        role: needsRolePromotion ? "admin" : existingProfile.role,
+        username: resolvedUsername
+      };
     }
     return existingProfile;
   }
@@ -225,11 +262,17 @@ async function getCurrentUserWithProfile() {
   }
 
   const profile = await ensureProfile(session.user);
+  const resolvedUsername = extractRegisteredUsername(
+    session.user,
+    "",
+    profile?.username
+  );
+
   return {
     id: session.user.id,
     email: session.user.email,
     full_name: profile?.full_name || session.user.user_metadata?.full_name || "Customer",
-    username: normalizeUsername(profile?.username || session.user.email.split("@")[0]),
+    username: resolvedUsername,
     role: profile?.role || "customer"
   };
 }
@@ -944,8 +987,8 @@ function renderDailySalesMonitor() {
   if ($("selectedDateLabel")) {
     $("selectedDateLabel").textContent =
       selectedDateKey === todayKey
-        ? "Today's Halin"
-        : `Halin on ${formatDisplayDate(selectedDateKey)}`;
+        ? "Today's Sales"
+        : `Sales on ${formatDisplayDate(selectedDateKey)}`;
   }
   if ($("selectedDaySales")) {
     $("selectedDaySales").textContent = money(selectedTotal);
@@ -1073,6 +1116,7 @@ async function loadAdminOrders() {
     .from("orders")
     .select(`
       id,
+      user_id,
       customer_name,
       customer_username,
       phone_number,
@@ -1096,6 +1140,23 @@ async function loadAdminOrders() {
 
   const orderList = (orders || []).filter(order => isWithinTwelveHours(order.created_at));
 
+  // Lookup registered usernames from profiles as a safeguard
+  const userIds = [...new Set(orderList.map(o => o.user_id).filter(Boolean))];
+  const profileUsernameMap = new Map();
+  if (userIds.length) {
+    const { data: profilesData } = await sb
+      .from("profiles")
+      .select("id, username")
+      .in("id", userIds);
+
+    (profilesData || []).forEach(p => {
+      const cleaned = normalizeUsername(p.username);
+      if (cleaned && cleaned !== "customer") {
+        profileUsernameMap.set(p.id, cleaned);
+      }
+    });
+  }
+
   if ($("totalOrders")) $("totalOrders").textContent = orderList.length;
 
   if ($("pendingOrders")) {
@@ -1114,6 +1175,12 @@ async function loadAdminOrders() {
   container.innerHTML = orderList.map(order => {
     const items = order.order_items || [];
     const shortId = String(order.id).slice(0, 8).toUpperCase();
+    const rawUsername = normalizeUsername(order.customer_username);
+    const displayUsername =
+      (rawUsername && rawUsername !== "customer")
+        ? rawUsername
+        : (profileUsernameMap.get(order.user_id) || rawUsername || "customer");
+
     return `
       <article class="order-card">
         <h3>Order #${escapeHTML(shortId)}</h3>
@@ -1123,7 +1190,7 @@ async function loadAdminOrders() {
         </p>
 
         <p><strong>Username:</strong>
-          ${escapeHTML(order.customer_username || "customer")}
+          ${escapeHTML(displayUsername)}
         </p>
 
         <p><strong>Phone:</strong>
@@ -1597,6 +1664,22 @@ function setupRealtime(user) {
 
 async function initializePage() {
   updateCartCount();
+
+  // Ensure logged-in users still see About Us on all header nav-links
+  const navContainers = document.querySelectorAll("header .nav-links");
+  if (navContainers.length && !$("homeNavLinks")) {
+    const user = await getCurrentUserWithProfile();
+    if (user && !$("aboutNavLinks")) {
+      navContainers.forEach(nav => {
+        if (!nav.querySelector('a[href="about.html"]')) {
+          const aboutLink = document.createElement("a");
+          aboutLink.href = "about.html";
+          aboutLink.textContent = "About Us";
+          nav.prepend(aboutLink);
+        }
+      });
+    }
+  }
 
   if ($("homeNavLinks")) {
     const user = await getCurrentUserWithProfile();
