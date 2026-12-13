@@ -597,8 +597,12 @@ footer p {
     font-size: 0.84rem;
   }
 
-  .nav-links span {
+  .nav-links > span {
     display: none;
+  }
+
+  #cartCount {
+    display: inline;
   }
 
   .logoutBtn {
