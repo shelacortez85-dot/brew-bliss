@@ -81,7 +81,7 @@ header nav {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 16px;
+  gap: 18px;
 }
 
 .nav-links a {
@@ -1068,29 +1068,30 @@ footer p {
 
 @media (max-width: 600px) {
   .container {
-    width: 92%;
+    width: 90%;
   }
 
   header nav {
     flex-direction: column;
-    align-items: flex-start;
-    padding: 14px 0;
+    align-items: center;
+    padding: 14px 0 12px;
     gap: 10px;
   }
 
   .logo {
-    font-size: 1.15rem;
+    font-size: 1.25rem;
+    text-align: center;
   }
 
   .nav-links {
     width: 100%;
-    justify-content: flex-start;
-    gap: 12px 16px;
+    justify-content: center;
+    gap: 10px 20px;
   }
 
   .nav-links a {
-    font-size: 0.9rem;
-    padding: 3px 0;
+    font-size: 0.92rem;
+    padding: 4px 2px;
   }
 
   .nav-links > span {
@@ -1102,26 +1103,26 @@ footer p {
   }
 
   .logoutBtn {
-    padding: 7px 12px;
-    font-size: 0.85rem;
+    padding: 7px 14px;
+    font-size: 0.86rem;
   }
 
   main {
-    padding: 26px 0 46px;
+    padding: 24px 0 36px;
   }
 
   h1 {
-    font-size: 1.75rem;
+    font-size: 1.7rem;
     margin-bottom: 12px;
   }
 
   h2 {
-    font-size: 1.4rem;
+    font-size: 1.38rem;
     margin-bottom: 10px;
   }
 
   h3 {
-    font-size: 1.16rem;
+    font-size: 1.15rem;
   }
 
   p {
@@ -1129,21 +1130,28 @@ footer p {
   }
 
   hr {
-    margin: 28px 0;
+    margin: 26px 0;
   }
 
   .hero,
   .about-hero {
-    padding: 38px 22px;
-    border-radius: 16px;
-    margin-top: 10px;
-    margin-bottom: 24px;
+    padding: 34px 22px;
+    border-radius: 18px;
+    margin-top: 4px;
+    margin-bottom: 20px;
+  }
+
+  .hero h1 {
+    font-size: 1.85rem;
+    line-height: 1.24;
+    margin-bottom: 14px;
   }
 
   .hero p,
   .about-hero p {
-    font-size: 0.98rem;
-    margin-bottom: 22px;
+    font-size: 0.96rem;
+    line-height: 1.6;
+    margin-bottom: 24px;
   }
 
   .about-hero p {
@@ -1179,8 +1187,11 @@ footer p {
     gap: 12px;
   }
 
-  .hero-actions a {
+  .hero-actions a,
+  .hero-actions button {
     width: 100%;
+    padding: 13px 18px;
+    font-size: 0.98rem;
   }
 
   .auth-box,
@@ -1188,7 +1199,7 @@ footer p {
   .admin-form-panel,
   .daily-sales-card {
     padding: 24px 20px;
-    margin: 18px auto;
+    margin: 16px auto;
   }
 
   .daily-sales-controls {
@@ -1270,5 +1281,10 @@ footer p {
 
   .stat h2 {
     font-size: 1.5rem;
+  }
+
+  footer {
+    padding: 18px 14px;
+    font-size: 0.86rem;
   }
 }
