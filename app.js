@@ -1129,6 +1129,47 @@ function setupRealtime(user) {
 async function initializePage() {
   updateCartCount();
 
+  if ($("homeNavLinks")) {
+    const user = await getCurrentUserWithProfile();
+    if (user) {
+      const isAdmin = user.role === "admin";
+      $("homeNavLinks").innerHTML = isAdmin
+        ? `
+          <a href="admin.html">Admin Dashboard</a>
+          <button type="button" class="logoutBtn">Logout</button>
+        `
+        : `
+          <a href="menu.html">Menu</a>
+          <a href="cart.html">Cart (<span id="cartCount">0</span>)</a>
+          <button type="button" class="logoutBtn">Logout</button>
+        `;
+
+      if ($("homeHeroActions")) {
+        $("homeHeroActions").innerHTML = isAdmin
+          ? `<a href="admin.html" class="btn-primary">Go to Admin Dashboard</a>`
+          : `<a href="menu.html" class="btn-primary">Order Now</a>`;
+      }
+
+      $("homeNavLinks").querySelectorAll(".logoutBtn").forEach(button => {
+        button.addEventListener("click", async () => {
+          const sb = getSupabaseClient();
+          if (sb) await sb.auth.signOut();
+          window.location.replace("index.html");
+        });
+      });
+
+      updateCartCount();
+    }
+  }
+
+  if ($("loginForm") || $("registerForm")) {
+    const user = await getCurrentUserWithProfile();
+    if (user) {
+      window.location.replace(user.role === "admin" ? "admin.html" : "menu.html");
+      return;
+    }
+  }
+
   if ($("productList")) {
     const user = await requireLogin(false);
     if (user) {
