@@ -632,6 +632,8 @@ async function loadCustomerOrders(userOverride = null, announceUpdate = false) {
       id,
       customer_name,
       customer_username,
+      phone_number,
+      delivery_address,
       user_id,
       total,
       status,
@@ -684,6 +686,14 @@ async function loadCustomerOrders(userOverride = null, announceUpdate = false) {
         <p><strong>Date:</strong>
           ${new Date(order.created_at).toLocaleString()}
         </p>
+
+        ${order.phone_number ? `
+          <p><strong>Phone:</strong> ${escapeHTML(order.phone_number)}</p>
+        ` : ""}
+
+        ${order.delivery_address ? `
+          <p><strong>Delivery Address:</strong> ${escapeHTML(order.delivery_address)}</p>
+        ` : ""}
 
         <p><strong>Items:</strong></p>
         <ul>
@@ -825,6 +835,19 @@ async function checkout(event) {
   if (!user) return;
 
   const customerName = $("customerName").value.trim() || user.full_name;
+  const phoneNumber = $("customerPhone") ? $("customerPhone").value.trim() : "";
+  const deliveryAddress = $("deliveryAddress") ? $("deliveryAddress").value.trim() : "";
+
+  if (phoneNumber.length < 7) {
+    showMessage("Please enter a valid phone number.", "red");
+    return;
+  }
+
+  if (deliveryAddress.length < 5) {
+    showMessage("Please enter your complete delivery address.", "red");
+    return;
+  }
+
   const itemsPayload = cart.map(item => ({
     product_id: item.id,
     product_name: item.name,
@@ -839,7 +862,9 @@ async function checkout(event) {
   try {
     const { data: orderId, error } = await sb.rpc("place_order", {
       p_customer_name: customerName,
-      p_items: itemsPayload
+      p_items: itemsPayload,
+      p_phone_number: phoneNumber,
+      p_delivery_address: deliveryAddress
     });
 
     if (error) {
@@ -1050,6 +1075,8 @@ async function loadAdminOrders() {
       id,
       customer_name,
       customer_username,
+      phone_number,
+      delivery_address,
       total,
       status,
       created_at,
@@ -1097,6 +1124,14 @@ async function loadAdminOrders() {
 
         <p><strong>Username:</strong>
           ${escapeHTML(order.customer_username || "customer")}
+        </p>
+
+        <p><strong>Phone:</strong>
+          ${escapeHTML(order.phone_number || "Not provided")}
+        </p>
+
+        <p><strong>Delivery Address:</strong>
+          ${escapeHTML(order.delivery_address || "Not provided")}
         </p>
 
         <p><strong>Date:</strong>
