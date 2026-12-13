@@ -17,15 +17,16 @@ const escapeHTML = (value) =>
   })[char]);
 
 function normalizeUsername(raw) {
-  return String(raw ?? "").trim().toLowerCase();
+  return String(raw ?? "").trim().toLowerCase().replace(/\s+/g, " ");
 }
 
 function isValidUsername(username) {
-  return /^[a-z0-9._-]{3,20}$/.test(username);
+  return /^[a-z0-9._ -]{3,30}$/.test(username);
 }
 
 function usernameToAuthEmail(username) {
-  return `${normalizeUsername(username)}@brewbliss.local`;
+  const safeSlug = normalizeUsername(username).replace(/\s+/g, ".");
+  return `${safeSlug}@brewbliss.local`;
 }
 
 function showMessage(message, color = "brown") {
@@ -330,7 +331,7 @@ if ($("registerForm")) {
 
     if (!isValidUsername(username)) {
       showMessage(
-        "Username must be 3–20 characters (letters, numbers, dot, underscore, or hyphen only).",
+        "Username must be 3–30 characters (letters, numbers, spaces, dot, underscore, or hyphen).",
         "red"
       );
       return;
@@ -374,6 +375,7 @@ if ($("registerForm")) {
           username,
           role: "customer"
         });
+        await sb.auth.signOut();
       }
 
       showMessage("Registration successful! Redirecting to Sign In...", "green");
@@ -988,10 +990,14 @@ async function loadAdminProducts() {
       if (!confirm("Are you sure you want to delete this product?")) return;
 
       const id = button.dataset.deleteId;
+      button.disabled = true;
+
       const { error: deleteError } = await sb
         .from("products")
         .delete()
         .eq("id", id);
+
+      button.disabled = false;
 
       if (deleteError) {
         showProductMessage("Failed to delete product: " + deleteError.message, "red");
