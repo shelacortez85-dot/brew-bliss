@@ -106,7 +106,7 @@ async function silentlyCleanupExpiredOrders() {
 // ==========================================
 
 const ADMIN_ACCOUNT = {
-  full_name: "Marian Fatima",
+  full_name: "Shela Mae C. Arbol",
   username: "marianfatima",
   password: "fatima",
   role: "admin"
@@ -1664,8 +1664,6 @@ function setupRealtime(user) {
 async function initializePage() {
   updateCartCount();
 
-  // If on main homepage (index.html) and already logged in:
-  // redirect user to menu.html, and admin to admin.html
   if ($("homeNavLinks")) {
     const user = await getCurrentUserWithProfile();
     if (user) {
@@ -1706,7 +1704,7 @@ async function initializePage() {
     const user = await requireLogin(true);
     if (user) {
       if ($("adminName")) {
-        $("adminName").textContent = user.full_name || "Marian Fatima";
+        $("adminName").textContent = user.full_name || "Shela Mae C. Arbol";
       }
       await loadAdminOrders();
       await loadAdminProducts();
