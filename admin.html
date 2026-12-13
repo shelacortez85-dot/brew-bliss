@@ -11,6 +11,7 @@
     <nav class="container">
       <a href="admin.html" class="logo">☕ Brew &amp; Bliss Admin</a>
       <div class="nav-links">
+        <a href="#about-section">About Us</a>
         <span>Welcome, <strong id="adminName">Marian Fatima</strong></span>
         <button type="button" class="logoutBtn">Logout</button>
       </div>
@@ -18,6 +19,8 @@
   </header>
 
   <main class="container">
+    <h1>Admin Dashboard</h1>
+
     <div class="admin-stats">
       <div class="stat">
         Total Orders
@@ -37,10 +40,10 @@
       </div>
     </div>
 
-    <section class="daily-sales-card" id="dailySalesSection">
+    <section class="daily-sales-card" aria-labelledby="dailySalesHeading">
       <div class="daily-sales-header">
         <div>
-          <h2>Daily Sales Monitor 📊</h2>
+          <h2 id="dailySalesHeading">Daily Sales Monitor 📊</h2>
           <p>Monitor your daily café revenue separately from your 30-day total sales.</p>
         </div>
         <div class="daily-sales-controls">
@@ -54,7 +57,7 @@
 
       <div class="daily-sales-summary">
         <div class="daily-summary-item">
-          <span class="daily-summary-label" id="selectedDateLabel">Today's Halin</span>
+          <span class="daily-summary-label" id="selectedDateLabel">Today's Sales</span>
           <strong class="daily-summary-value" id="selectedDaySales">₱0.00</strong>
         </div>
         <div class="daily-summary-item">
@@ -63,92 +66,163 @@
         </div>
       </div>
 
-      <div id="dailySalesBreakdown" class="daily-sales-breakdown">
-        Loading daily sales...
-      </div>
-    </section>
-
-    <hr>
-
-    <section class="admin-workspace">
-      <aside class="admin-sidebar">
-        <div class="form-card admin-form-panel">
-          <h2>Add New Product ☕</h2>
-          <form id="addProductForm">
-            <div>
-              <label for="productName">Product Name</label>
-              <input type="text" id="productName" placeholder="e.g., Iced Caramel Latte" required>
-            </div>
-
-            <div>
-              <label for="productCategory">Category</label>
-              <select id="productCategory" required>
-                <option value="Coffee">Coffee</option>
-                <option value="Non-Coffee">Non-Coffee</option>
-                <option value="Pastries">Pastries</option>
-              </select>
-            </div>
-
-            <div class="form-row-2">
-              <div>
-                <label for="productPrice">Price (₱)</label>
-                <input type="number" id="productPrice" step="0.01" min="1" placeholder="135.00" required>
-              </div>
-
-              <div>
-                <label for="productStock">Stock Quantity</label>
-                <input type="number" id="productStock" min="0" value="10" placeholder="10" required>
-              </div>
-            </div>
-
-            <div>
-              <label for="productDiscount">Discount (% Optional)</label>
-              <input type="number" id="productDiscount" min="0" max="90" value="0" placeholder="0 (e.g., 10 for 10% off)">
-            </div>
-
-            <label class="checkbox-label" for="productBestSeller">
-              <input type="checkbox" id="productBestSeller">
-              <span>Mark as Best Seller ★</span>
-            </label>
-
-            <div>
-              <label for="productImageFile">Product Photo (Optional)</label>
-              <input type="file" id="productImageFile" accept="image/*">
-              <img
-                id="imagePreview"
-                alt="Selected product preview"
-                style="display: none; max-width: 180px; margin-top: 10px; border-radius: 8px;"
-              >
-            </div>
-
-            <div>
-              <label for="productDescription">Description</label>
-              <textarea id="productDescription" rows="3" placeholder="Short description of the drink or pastry..." required></textarea>
-            </div>
-
-            <button type="submit" class="full-width-btn">Add Product</button>
-          </form>
-          <p id="productMessage" class="message"></p>
-        </div>
-      </aside>
-
-      <div class="admin-catalog-panel">
-        <div class="panel-header">
-          <h3>Manage Menu Products</h3>
-        </div>
-        <div id="adminProductsList">Loading products...</div>
-      </div>
+      <div id="dailySalesBreakdown" class="daily-sales-breakdown"></div>
     </section>
 
     <hr>
 
     <h2>Incoming Orders 🔔</h2>
-    <p id="notification" class="message"></p>
-    <div id="ordersList">Loading orders...</div>
+    <div id="ordersList"></div>
+
+    <hr>
+
+    <h2>Manage Menu Products</h2>
+    <div class="admin-workspace">
+      <section class="form-card admin-form-panel" aria-labelledby="addProductHeading">
+        <div class="panel-header">
+          <h3 id="addProductHeading">Add New Product</h3>
+          <p>Upload a photo, set stock &amp; promo tags, and publish to the menu.</p>
+        </div>
+
+        <form id="addProductForm">
+          <div>
+            <label for="productName">Product Name</label>
+            <input type="text" id="productName" placeholder="e.g., Caramel Macchiato" required>
+          </div>
+
+          <div>
+            <label for="productCategory">Category</label>
+            <select id="productCategory" required>
+              <option value="Coffee">Coffee</option>
+              <option value="Non-Coffee">Non-Coffee</option>
+              <option value="Pastries">Pastries</option>
+            </select>
+          </div>
+
+          <div class="form-row-2">
+            <div>
+              <label for="productPrice">Price (₱)</label>
+              <input type="number" id="productPrice" step="0.01" min="1" required>
+            </div>
+
+            <div>
+              <label for="productStock">Initial Stock</label>
+              <input type="number" id="productStock" min="0" value="10" required>
+            </div>
+          </div>
+
+          <div>
+            <label for="productDiscount">Discount (%)</label>
+            <input type="number" id="productDiscount" min="0" max="90" value="0">
+          </div>
+
+          <label class="checkbox-label">
+            <input type="checkbox" id="productBestSeller">
+            <span>Mark as Best Seller ★</span>
+          </label>
+
+          <div>
+            <label for="productDescription">Description</label>
+            <textarea id="productDescription" rows="2" placeholder="Short description of the item..." required></textarea>
+          </div>
+
+          <div>
+            <label for="productImageFile">Product Photo</label>
+            <input type="file" id="productImageFile" accept="image/*">
+            <img id="imagePreview" alt="Selected product preview" style="display: none; max-width: 100%; height: 140px; object-fit: cover; border-radius: 8px; margin-bottom: 10px;">
+          </div>
+
+          <button type="submit" class="full-width-btn">Add Product</button>
+        </form>
+        <p id="productMessage" class="message"></p>
+      </section>
+
+      <section aria-labelledby="existingMenuHeading">
+        <div class="panel-header">
+          <h3 id="existingMenuHeading">Current Menu Items</h3>
+          <p>Update stock, discounts, or best-seller tags, or toggle visibility.</p>
+        </div>
+        <div id="adminProductsList"></div>
+      </section>
+    </div>
+
+    <hr>
+
+    <section id="about-section" aria-labelledby="adminAboutHeading">
+      <div class="about-hero">
+        <span class="about-eyebrow">ABOUT BREW &amp; BLISS CAFÉ</span>
+        <h2 id="adminAboutHeading">Crafted With Warmth, Brewed for Connection</h2>
+        <p>
+          Brew &amp; Bliss Café started with a simple dream: to serve rich, comforting coffee
+          and freshly baked treats in a welcoming space where everyday moments feel special.
+          From busy mornings to relaxed afternoon breaks, every cup and pastry is made with care.
+        </p>
+      </div>
+
+      <div class="about-grid">
+        <article class="about-card">
+          <span class="about-tag">OUR STORY</span>
+          <h3>From Small-Batch Beans to Your Daily Routine</h3>
+          <p>
+            Every drink on our menu reflects our love for quality ingredients and honest craft.
+            We select flavorful coffee beans, pair them with smooth milk and house favorites,
+            and bake pastries so they arrive warm, aromatic, and satisfying.
+          </p>
+        </article>
+
+        <article class="about-card">
+          <span class="about-tag">OUR PROMISE</span>
+          <h3>Freshness, Comfort, and Friendly Service</h3>
+          <p>
+            Whether you are craving an iced latte, a cozy non-coffee drink, or a sweet treat
+            to share, we focus on consistent taste, clean preparation, and a smooth ordering
+            experience from selection to pickup or delivery.
+          </p>
+        </article>
+      </div>
+
+      <div class="about-pillars">
+        <div class="pillar-item">
+          <h3>Quality Ingredients</h3>
+          <p>Carefully chosen coffee blends, creamy bases, and fresh baking staples in every batch.</p>
+        </div>
+        <div class="pillar-item">
+          <h3>Made Fresh</h3>
+          <p>Beverages crafted to order and pastries prepared to keep their texture and aroma.</p>
+        </div>
+        <div class="pillar-item">
+          <h3>Made for You</h3>
+          <p>A neighborhood café experience designed for students, creatives, families, and coffee lovers.</p>
+        </div>
+      </div>
+    </section>
+
+    <hr>
+
+    <section class="credits-section" aria-labelledby="adminCreditsHeading">
+      <p class="credits-kicker">Project Credits</p>
+      <h2 id="adminCreditsHeading">Developed By</h2>
+      <div class="developer-card">
+        <div class="developer-photo-frame">
+          <img
+            src="marian-fatima.jpg"
+            alt="Marian Fatima"
+            class="developer-photo"
+            onerror="this.src='https://placehold.co/400x400?text=Marian+Fatima'"
+          >
+        </div>
+        <h3 class="developer-name">Marian Fatima</h3>
+        <p class="developer-role">Café Owner &amp; System Developer</p>
+      </div>
+    </section>
   </main>
+
+  <footer>
+    <p>&copy; 2026 Brew and Bliss Café. All Rights Reserved.</p>
+  </footer>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase.js?v=2"></script>
-  <script src="app.js?v=10"></script>
+  <script src="app.js?v=15"></script>
 </body>
 </html>
