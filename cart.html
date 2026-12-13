@@ -3,14 +3,15 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Cart &amp; Checkout - Brew &amp; Bliss Café</title>
+  <title>Your Cart - Brew &amp; Bliss Café</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <header>
     <nav class="container">
-      <a href="menu.html" class="logo">☕ Brew &amp; Bliss</a>
+      <a href="menu.html" class="logo">☕ Brew &amp; Bliss Café</a>
       <div class="nav-links">
+        <a href="about.html">About Us</a>
         <a href="menu.html">Menu</a>
         <a href="cart.html">Cart (<span id="cartCount">0</span>)</a>
         <button type="button" class="logoutBtn">Logout</button>
@@ -19,30 +20,47 @@
   </header>
 
   <main class="container">
-    <h2>Your Shopping Cart</h2>
-    <div id="cartItems">Loading cart...</div>
-    <h3 id="cartTotal"></h3>
+    <h1>Your Shopping Cart</h1>
 
-    <div class="form-card">
-      <h2>Checkout</h2>
-      <form id="checkoutForm">
-        <div>
-          <label for="customerName">Customer Name</label>
-          <input type="text" id="customerName" placeholder="Enter your name" required>
-        </div>
+    <div id="cartItems"></div>
+    <h2 id="cartTotal"></h2>
 
-        <button type="submit">Place Order</button>
-      </form>
-      <p id="message" class="message"></p>
-    </div>
+    <form id="checkoutForm" class="form-card">
+      <h2>Checkout Details</h2>
+
+      <div>
+        <label for="customerName">Full Name</label>
+        <input type="text" id="customerName" required>
+      </div>
+
+      <div>
+        <label for="customerPhone">Phone Number</label>
+        <input
+          type="tel"
+          id="customerPhone"
+          placeholder="e.g., 0917 123 4567"
+          required
+        >
+      </div>
+
+      <div>
+        <label for="deliveryAddress">Delivery Address</label>
+        <textarea
+          id="deliveryAddress"
+          rows="3"
+          placeholder="House/Unit No., Street, Barangay, City/Municipality, Landmark"
+          required
+        ></textarea>
+      </div>
+
+      <button type="submit">Place Order</button>
+    </form>
+
+    <p id="message" class="message"></p>
   </main>
-
-  <footer>
-    <p>&copy; 2026 Brew and Bliss Café. All Rights Reserved.</p>
-  </footer>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase.js?v=2"></script>
-  <script src="app.js?v=7"></script>
+  <script src="app.js?v=12"></script>
 </body>
 </html>
